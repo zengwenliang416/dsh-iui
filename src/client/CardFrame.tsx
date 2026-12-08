@@ -19,7 +19,7 @@ const SRCDOC = [
   '<!doctype html><html><head><meta charset="utf-8">',
   `<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
   `<style>${ISLAND_CSS.replaceAll('</style', '<\\/style')}</style>`,
-  '<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style>',
+  '<style>html,body{margin:0;padding:0;background:transparent}html{overflow-x:hidden}</style>',
   '</head><body><div id="root"></div>',
   `<script>${ISLAND_JS.replaceAll('</script', '<\\/script')}</script>`,
   '</body></html>',

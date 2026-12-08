@@ -3,7 +3,7 @@ import type { UiSpec } from '../src/catalog/spec.ts'
 import { validateSpec } from '../src/catalog/validate.ts'
 import { decide } from '../src/decide/decide.ts'
 import { ruleComponent } from '../src/decide/rules.ts'
-import { resolveDecideOptions, type Config } from '../src/index.ts'
+import { renderUiTool, resolveDecideOptions, uiReferenceTool, type Config } from '../src/index.ts'
 import { BLOCK_GUIDES, blockReference } from '../src/prompt.ts'
 import { BLOCK_TYPES, COMPONENTS, type Block } from '../src/catalog/spec.ts'
 
@@ -140,6 +140,13 @@ describe('Jev placements', () => {
       { component: 'callout', source: 'rules' },
       { component: 'table', source: 'rules' },
     ])
+  })
+})
+
+describe('tool environment', () => {
+  it('declares both tools independent of the session host so remote sessions can call them', () => {
+    expect(renderUiTool({ minConfidence: 0.5 }).environment).toBe('independent')
+    expect(uiReferenceTool.environment).toBe('independent')
   })
 })
 

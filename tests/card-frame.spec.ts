@@ -92,4 +92,17 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
       return endBox !== null && endBox.y + endBox.height <= frameBox.y + frameBox.height
     }, { timeout: 10_000 }).toBe(true)
   })
+
+  it('scrolls the conversation, not the card, on a wheel over a card that fits the frame', async () => {
+    const frame = await show(card([
+      { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90', detail: 'Its first entry points to 58.' }] },
+    ], ['accordion']))
+    await page.evaluate(() => { document.body.style.paddingBottom = '3000px' })
+    const root = frame.locator('#root')
+    await expect.poll(() => root.evaluate(element => innerHeight === Math.ceil(element.getBoundingClientRect().height))).toBe(true)
+    await page.locator('iframe').hover()
+    await page.mouse.wheel(0, 100)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+    expect(await root.evaluate(() => scrollY)).toBe(0)
+  })
 })

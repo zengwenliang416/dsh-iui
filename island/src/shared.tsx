@@ -33,12 +33,14 @@ const COPY = {
     locale: 'zh-CN',
     correct: '正确', incorrect: '再想想', chooseSection: '选择查看的内容', keys: '快捷键', action: '作用',
     start: '开始', pause: '暂停', resume: '继续', reset: '重置', timeUp: '时间到', chooseDay: '选择日期',
+    blockFailed: '这个块无法显示',
     states: { ok: '正常', warning: '注意', error: '异常', pending: '进行中', info: '信息' },
   },
   en: {
     locale: 'en',
     correct: 'Correct', incorrect: 'Not quite', chooseSection: 'Choose a section', keys: 'Keys', action: 'Action',
     start: 'Start', pause: 'Pause', resume: 'Resume', reset: 'Reset', timeUp: 'Time is up', chooseDay: 'Choose a day',
+    blockFailed: 'This block could not be shown',
     states: { ok: 'OK', warning: 'Warning', error: 'Error', pending: 'In progress', info: 'Info' },
   },
 } as const

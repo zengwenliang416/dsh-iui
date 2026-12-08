@@ -12,7 +12,7 @@ import { Banner, Heading, VStack } from '@astryxdesign/core'
 import { Theme, defineTheme } from '@astryxdesign/core/theme'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import zhCN from '@astryxdesign/core/locales/zh-CN.generated.js'
-import type { CardState, FrameMessage, FrameTheme, RenderMessage } from '../../src/catalog/protocol.ts'
+import { MAX_FRAME_HEIGHT, type CardState, type FrameMessage, type FrameTheme, type RenderMessage } from '../../src/catalog/protocol.ts'
 import type { Block } from '../../src/catalog/spec.ts'
 import { ChartView, ComparisonView, MetricsView } from './data-blocks.tsx'
 import { CalculatorView, ChecklistView, ChoiceView, FaqView, SectionsView, StepsView } from './interactive-blocks.tsx'
@@ -115,7 +115,11 @@ function App() {
     // current height, so a card that grew once would keep its height after it shrinks.
     const content = document.getElementById('root')
     if (content === null) return
-    const report = () => { post({ kind: 'dsh-iui:height', height: Math.ceil(content.getBoundingClientRect().height) }) }
+    const report = () => {
+      const height = Math.ceil(content.getBoundingClientRect().height)
+      document.documentElement.style.overflowY = height > MAX_FRAME_HEIGHT ? 'auto' : 'hidden'
+      post({ kind: 'dsh-iui:height', height })
+    }
     const observer = new ResizeObserver(report)
     observer.observe(content)
     report()

@@ -40,6 +40,7 @@ describe('content validation', () => {
           inputs: [{ key: 'total', label: 'Total', min: 10, max: 5, step: 0, value: 20 }],
           outputs: [{ label: 'Bad', formula: 'total / rate' }, { label: 'Call', formula: 'fetch(total)' }],
         },
+        { type: 'comparison', attributes: [{ key: 'spec', label: 'Spec' }], items: [{ name: 'Alpha', values: { spec: { cpu: 4 } } }] },
       ],
     })).toEqual([
       'blocks[0].attributes repeats key "a"',
@@ -51,6 +52,7 @@ describe('content validation', () => {
       'blocks[2].inputs[0].value must lie between min and max',
       'blocks[2].outputs[0].formula "total / rate": unknown name \'rate\'',
       'blocks[2].outputs[1].formula "fetch(total)": only Math.min, max, round, floor, ceil, abs, Number, String, and Object.keys, values, entries may be called',
+      'blocks[3].items[0].values needs a number or text for "spec"',
     ])
   })
 

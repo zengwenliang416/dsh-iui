@@ -86,6 +86,7 @@ export function renderUiTool(options: DecideOptions) {
     name: 'render_ui',
     description: 'Show content blocks as an interactive card under your reply. Reader interactions stay in the card. Returns the problems to fix when the card cannot be shown.',
     parameters: RENDER_UI_PARAMETERS,
+    environment: 'independent',
     output: {
       schema: {
         type: 'object',
@@ -116,6 +117,7 @@ export const uiReferenceTool = defineTool({
       description: 'Block types to describe',
     },
   },
+  environment: 'independent',
   output: {
     schema: { type: 'string' },
     render: (_args, value) => [{ type: 'text', text: value }],

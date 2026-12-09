@@ -39,3 +39,6 @@ export type FrameMessage =
 
 /** State before any reader interaction. */
 export const EMPTY_STATE: CardState = { selections: {}, values: {}, checks: {} }
+
+/** Tallest the host makes a card frame; a taller card scrolls inside it. */
+export const MAX_FRAME_HEIGHT = 4000

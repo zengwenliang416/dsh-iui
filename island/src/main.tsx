@@ -6,20 +6,20 @@
 
 import '@astryxdesign/core/reset.css'
 import '@astryxdesign/core/astryx.css'
-import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Component, StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Heading, VStack } from '@astryxdesign/core'
+import { Banner, Heading, VStack } from '@astryxdesign/core'
 import { Theme, defineTheme } from '@astryxdesign/core/theme'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import zhCN from '@astryxdesign/core/locales/zh-CN.generated.js'
-import type { CardState, FrameMessage, FrameTheme, RenderMessage } from '../../src/catalog/protocol.ts'
+import { MAX_FRAME_HEIGHT, type CardState, type FrameMessage, type FrameTheme, type RenderMessage } from '../../src/catalog/protocol.ts'
 import type { Block } from '../../src/catalog/spec.ts'
 import { ChartView, ComparisonView, MetricsView } from './data-blocks.tsx'
 import { CalculatorView, ChecklistView, ChoiceView, FaqView, SectionsView, StepsView } from './interactive-blocks.tsx'
 import {
   CalendarView, GalleryView, GlossaryView, PeopleView, ShortcutsView, SourcesView, StatusView, TextView, TimelineView, TimerView, TreeView,
 } from './more-blocks.tsx'
-import { copyFor, CopyContext, openLink } from './shared.tsx'
+import { copyFor, CopyContext, openLink, useCopy } from './shared.tsx'
 import { CodeView, NoticeView, QuoteView, SummaryView, TagsView } from './static-blocks.tsx'
 
 function post(message: FrameMessage): void {
@@ -72,6 +72,22 @@ function BlockView({ block, component, index, state, update }: {
   }
 }
 
+function BlockFailed(): ReactNode {
+  return <Banner status="error" title={useCopy().blockFailed} />
+}
+
+class BlockBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  override render() {
+    return this.state.failed ? <BlockFailed /> : this.props.children
+  }
+}
+
 function themeFor(frame: FrameTheme | undefined) {
   const accent = frame?.accent
   return defineTheme({ name: 'dsh', tokens: accent === undefined ? {} : { '--color-accent': [accent, accent] } })
@@ -99,7 +115,11 @@ function App() {
     // current height, so a card that grew once would keep its height after it shrinks.
     const content = document.getElementById('root')
     if (content === null) return
-    const report = () => { post({ kind: 'dsh-iui:height', height: Math.ceil(content.getBoundingClientRect().height) }) }
+    const report = () => {
+      const height = Math.ceil(content.getBoundingClientRect().height)
+      document.documentElement.style.overflowY = height > MAX_FRAME_HEIGHT ? 'auto' : 'hidden'
+      post({ kind: 'dsh-iui:height', height })
+    }
     const observer = new ResizeObserver(report)
     observer.observe(content)
     report()
@@ -120,7 +140,9 @@ function App() {
           <VStack gap={4}>
             {card.spec.title !== undefined && <Heading level={2}>{card.spec.title}</Heading>}
             {card.spec.blocks.map((block, index) => (
-              <BlockView key={index} block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
+              <BlockBoundary key={index}>
+                <BlockView block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
+              </BlockBoundary>
             ))}
           </VStack>
         </Theme>

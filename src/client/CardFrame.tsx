@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CardState, FrameMessage, FrameTheme, RenderMessage } from '../catalog/protocol.ts'
-import { EMPTY_STATE } from '../catalog/protocol.ts'
+import { EMPTY_STATE, MAX_FRAME_HEIGHT } from '../catalog/protocol.ts'
 import type { ResolvedCard } from '../catalog/spec.ts'
 import { ISLAND_CSS, ISLAND_JS } from './island-assets.generated.ts'
 import { loadState, saveState } from './card-meta.ts'
@@ -61,7 +61,7 @@ export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
       const data = event.data as Partial<FrameMessage> | null
       if (data?.kind === 'dsh-iui:ready') setReady(true)
       else if (data?.kind === 'dsh-iui:height' && typeof data.height === 'number' && Number.isFinite(data.height)) {
-        setHeight(Math.min(Math.max(Math.ceil(data.height), 40), 4000))
+        setHeight(Math.min(Math.max(Math.ceil(data.height), 40), MAX_FRAME_HEIGHT))
       } else if (data?.kind === 'dsh-iui:state' && data.state !== undefined) {
         state.current = data.state
         saveState(storageKey, data.state)

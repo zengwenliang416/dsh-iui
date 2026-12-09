@@ -149,8 +149,11 @@ function checkBlock(errors: string[], path: string, block: Block): void {
       const keys = block.attributes.map(attribute => attribute.key)
       unique(errors, `${path}.attributes`, 'key', keys)
       block.items.forEach((item, index) => {
+        const at = `${path}.items[${String(index)}].values`
         const missing = keys.filter(key => !Object.hasOwn(item.values, key))
-        if (missing.length > 0) errors.push(`${path}.items[${String(index)}].values is missing ${missing.map(key => `"${key}"`).join(', ')}`)
+        if (missing.length > 0) errors.push(`${at} is missing ${missing.map(key => `"${key}"`).join(', ')}`)
+        const invalid = keys.filter(key => Object.hasOwn(item.values, key) && typeof item.values[key] !== 'string' && typeof item.values[key] !== 'number')
+        if (invalid.length > 0) errors.push(`${at} needs a number or text for ${invalid.map(key => `"${key}"`).join(', ')}`)
       })
       return
     }

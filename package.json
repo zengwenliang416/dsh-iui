@@ -1,6 +1,6 @@
 {
   "name": "@zengwenliang416/dsh-iui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Intelligent UI for DeepSeek Harness: semantic content blocks rendered as interactive cards, with optional Jev component decisions",
   "license": "MIT",
   "author": "zengwenliang416",
@@ -55,7 +55,7 @@
     "build": "pnpm run build:island && tsdown",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "test": "vitest run",
-    "prepublishOnly": "pnpm run typecheck && pnpm run test && pnpm run build",
+    "prepublishOnly": "pnpm run build && pnpm run typecheck && pnpm run test",
     "gallery": "node scripts/gallery.mjs"
   },
   "peerDependencies": {

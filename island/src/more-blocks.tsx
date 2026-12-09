@@ -21,8 +21,7 @@ export function TextView({ block, component }: { block: TextBlock; component: st
   return (
     <VStack gap={2}>
       <BlockTitle title={block.title} />
-      <Markdown density={component === 'compact' ? 'compact' : 'default'} headingLevelStart={4}
-        onLinkClick={(href) => { openLink(href); return false }}>
+      <Markdown density={component === 'compact' ? 'compact' : 'default'} headingLevelStart={4}>
         {block.markdown}
       </Markdown>
     </VStack>

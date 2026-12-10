@@ -19,6 +19,7 @@ import type { FrameTheme } from '../catalog/protocol.ts'
 import type { ResolvedCard } from '../catalog/spec.ts'
 import { CardFrame } from './CardFrame.tsx'
 import { cardFromMeta, stateKey } from './card-meta.ts'
+import { frameTheme } from './frame-theme.ts'
 import { createShownCards, type ShownCards } from './shown.ts'
 
 /** Client plugin identity. */
@@ -88,8 +89,8 @@ interface ThemeHost {
 }
 
 function useFrameTheme(host: ThemeHost | undefined, subscribe: (listener: () => void) => () => void): FrameTheme {
-  const mode = useSyncExternalStore(subscribe, () => host?.getTheme().active.colorScheme ?? 'light')
-  return useMemo(() => ({ mode }), [mode])
+  const active = useSyncExternalStore(subscribe, () => host?.getTheme().active)
+  return useMemo(() => frameTheme(active), [active])
 }
 
 interface Injected {

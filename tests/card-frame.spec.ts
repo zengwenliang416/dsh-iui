@@ -53,6 +53,16 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await frame.getByText('This block could not be shown').waitFor()
   })
 
+  it('keeps item names in a comparison table whose attribute keys are name and id', async () => {
+    const frame = await show(card([{
+      type: 'comparison',
+      attributes: [{ key: 'name', label: 'Model' }, { key: 'id', label: 'Code' }, { key: 'price', label: 'Price' }],
+      items: [{ name: 'Alpha', values: { name: 'VALUE-A', id: 'X', price: 1 } }, { name: 'Beta', values: { name: 'VALUE-B', id: 'Y', price: 2 } }],
+    }], ['table']))
+    const rows = frame.locator('tbody tr')
+    await expect.poll(() => rows.allInnerTexts()).toEqual(['Alpha\tVALUE-A\tX\t1', 'Beta\tVALUE-B\tY\t2'])
+  })
+
   it('opens one tab per click on a Markdown link', async () => {
     const frame = await show(card([
       { type: 'text', markdown: 'Read [the docs](https://example.com/docs) first.' },

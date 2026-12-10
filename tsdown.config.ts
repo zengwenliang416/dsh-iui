@@ -29,6 +29,8 @@ export default [
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    inputOptions: { platform: 'browser' },
+    checks: { legacyCjs: false },
     dts: false,
     clean: false,
     deps: { neverBundle: PLATFORM_MODULES },

@@ -6,7 +6,7 @@
 
 ## 工作方式
 
-1. **模型给出语义内容。** 模型调用 `render_ui`，给出 summary、comparison、calculator、calendar 等内容块，只描述内容，不描述布局。字段说明由 `ui_reference` 工具按需提供，所以常驻系统提示只有几句话。
+1. **模型给出语义内容。** 模型调用 `render_ui`，给出 summary、comparison、calculator、calendar 等内容块，只描述内容，不描述布局。字段说明由 `ui_reference` 工具按需提供，所以系统提示只有几句话，而且只在当前 agent 能调用 `render_ui` 时出现。
 2. **宿主校验。** 插件按字段 schema 和跨字段规则校验每个内容块，例如对比项要覆盖全部属性、公式只能引用输入项、日期必须是真实存在的日期；整张卡片序列化成 JSON 后最多 32768 个字符。不通过时，带路径的错误信息返回给模型，由模型修正后重试。
 3. **决定组件。** 每个内容块都有若干候选组件，例如 chart 可以是 bar、line、area 或 scatter。配置了 Jev 时由 Jev 选择；Jev 不可用或置信度不足时，由规则选择。
 4. **在沙箱中渲染。** 卡片在 `sandbox="allow-scripts"` 的 iframe 中用 React 19 和 [Astryx](https://github.com/meta/astryx) 渲染，iframe 的 CSP 禁止一切网络请求。点击链接时由外层页面在新标签页打开，只允许 http/https 地址。卡片上的交互状态（选项、输入值、勾选、日期）按会话保存在浏览器本地。

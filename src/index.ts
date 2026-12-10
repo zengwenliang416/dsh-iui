@@ -7,7 +7,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolGuidance } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { RENDER_UI_PARAMETERS } from './catalog/schema.ts'
 import { BLOCK_TYPES } from './catalog/spec.ts'
@@ -47,8 +47,8 @@ export const Config: z<Config> = z.object({
   }).default({}),
 })
 
-/** Section order: after the tool sections, before the SDK and deliverable sections. */
-const SECTION_ORDER = 2950
+/** The section that tells the model when a card helps, shown while the viewing scope can call `render_ui`. */
+const GUIDANCE = { section: 'dsh-iui', order: 'TOOL_COMPUTER_USE', text: IUI_SECTION } as const satisfies ToolGuidance
 
 /**
  * Resolve decider options from configuration and the environment.
@@ -87,6 +87,7 @@ export function renderUiTool(options: DecideOptions) {
     description: 'Show content blocks as an interactive card under your reply. Reader interactions stay in the card. Returns the problems to fix when the card cannot be shown.',
     parameters: RENDER_UI_PARAMETERS,
     environment: 'independent',
+    guidance: GUIDANCE,
     output: {
       schema: {
         type: 'object',
@@ -126,7 +127,9 @@ export const uiReferenceTool = defineTool({
 })
 
 /**
- * Register both tools and the section.
+ * Register both tools; `render_ui` brings its section through `guidance`.
+ * DSH tool registries before 0.2.3-alpha.3 ignore `guidance` and lack `include`, which shipped with it,
+ * so on those hosts the section is registered directly and shown whatever tools a scope can call.
  * @param ctx - Context with the tool registry and system prompt.
  * @param config - Validated configuration.
  */
@@ -134,5 +137,7 @@ export function apply(ctx: Context, config: Config): void {
   const options = resolveDecideOptions(config, process.env)
   ctx.effect(() => ctx.tools.register(renderUiTool(options)), 'dsh-iui: render_ui')
   ctx.effect(() => ctx.tools.register(uiReferenceTool), 'dsh-iui: ui_reference')
-  ctx.effect(() => ctx.systemPrompt.section({ name: 'dsh-iui', order: SECTION_ORDER, interpolate: false, text: IUI_SECTION }), 'dsh-iui: section')
+  if (!('include' in ctx.tools)) {
+    ctx.effect(() => ctx.systemPrompt.section({ name: GUIDANCE.section, order: ctx.systemPrompt.getSectionOrder(GUIDANCE.order), interpolate: false, text: GUIDANCE.text }), 'dsh-iui: section')
+  }
 }

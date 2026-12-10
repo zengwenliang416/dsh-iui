@@ -36,11 +36,12 @@ function App() {
   }, [])
   useEffect(() => {
     // Measure the content, not the document: the document's scrollHeight never drops below the frame's
-    // current height, so a card that grew once would keep its height after it shrinks.
+    // current height, so a card that grew once would keep its height after it shrinks. The content's scrollHeight
+    // also covers what its last block lays out below the content box, such as an accordion trigger or a carousel scroller.
     const content = document.getElementById('root')
     if (content === null) return
     const report = () => {
-      const height = Math.ceil(content.getBoundingClientRect().height)
+      const height = Math.max(Math.ceil(content.getBoundingClientRect().height), content.scrollHeight)
       document.documentElement.style.overflowY = height > MAX_FRAME_HEIGHT ? 'auto' : 'hidden'
       post({ kind: 'dsh-iui:height', height })
     }

@@ -105,13 +105,23 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     }, { timeout: 10_000 }).toBe(true)
   })
 
+  for (const [label, last, component] of [
+    ['an accordion', { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90' }, { title: 'Read block 58' }] }, 'accordion'],
+    ['a carousel', { type: 'gallery', items: [{ title: 'Layered', text: 'Separates concerns.' }, { title: 'Event-driven', text: 'Reacts to events.' }] }, 'carousel'],
+  ] as const) {
+    it(`sizes the frame to everything laid out when the card ends with ${label}`, async () => {
+      const frame = await show(card([{ type: 'summary', text: 'Before the last block.' }, last], ['callout', component]))
+      await expect.poll(() => frame.locator('#root').evaluate(root => root.childElementCount > 0 && innerHeight >= root.scrollHeight)).toBe(true)
+    })
+  }
+
   it('scrolls the conversation, not the card, on a wheel over a card that fits the frame', async () => {
     const frame = await show(card([
       { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90', detail: 'Its first entry points to 58.' }] },
     ], ['accordion']))
     await page.evaluate(() => { document.body.style.paddingBottom = '3000px' })
     const root = frame.locator('#root')
-    await expect.poll(() => root.evaluate(element => innerHeight === Math.ceil(element.getBoundingClientRect().height))).toBe(true)
+    await expect.poll(() => root.evaluate(element => innerHeight === Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight))).toBe(true)
     await page.locator('iframe').hover()
     await page.mouse.wheel(0, 100)
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)

@@ -31,7 +31,10 @@ for (const [index, { label }] of variants.entries()) {
     await element.scrollIntoViewIfNeeded()
     const frame = await element.contentFrame()
     await frame.getByText(label, { exact: true }).waitFor({ timeout: 30_000 })
-    await frame.waitForFunction(() => innerHeight === Math.ceil(document.getElementById('root').getBoundingClientRect().height), undefined, { polling: 100, timeout: 30_000 })
+    await frame.waitForFunction(() => {
+      const root = document.getElementById('root')
+      return innerHeight === Math.max(Math.ceil(root.getBoundingClientRect().height), root.scrollHeight)
+    }, undefined, { polling: 100, timeout: 30_000 })
   } catch (error) {
     missing.push(`${label}: ${String(error).split('\n')[0]}`)
   }

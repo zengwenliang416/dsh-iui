@@ -19,13 +19,39 @@ export interface JevChoice {
   readonly confidence: number
 }
 
-/** Bounded state text: Jev sees the block content, not the whole conversation. */
+/** Approximate bound on the state's JSON: Jev sees the card content, not the whole conversation. */
 const MAX_STATE_CHARS = 6_000
 
-function question(block: Block): { type: 'choice'; instructions: string; criteria: Record<string, string> } {
+/** Ever tighter limits on text length and list length. */
+const CLIPS = [{ text: 400, items: 60 }, { text: 160, items: 20 }, { text: 60, items: 8 }, { text: 20, items: 3 }] as const
+
+type Clip = (typeof CLIPS)[number]
+
+function clip(value: unknown, limit: Clip): unknown {
+  if (typeof value === 'string') return value.length > limit.text ? `${value.slice(0, limit.text)}…` : value
+  if (Array.isArray(value)) {
+    const kept = value.slice(0, limit.items).map(item => clip(item, limit))
+    return value.length > limit.items ? [...kept, `… ${String(value.length - limit.items)} more`] : kept
+  }
+  if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clip(item, limit)]))
+  return value
+}
+
+/**
+ * One block shortened to its share of the state.
+ * @param block - Validated block.
+ * @param chars - The block's share of {@link MAX_STATE_CHARS}.
+ * @returns The block at the loosest limit that fits, else at the tightest limit, which may exceed `chars`.
+ */
+function fit(block: Block, chars: number): unknown {
+  const clipped = CLIPS.map(limit => clip(block, limit))
+  return clipped.find(value => JSON.stringify(value).length <= chars) ?? clipped.at(-1)
+}
+
+function question(block: Block, index: number): { type: 'choice'; instructions: string; criteria: Record<string, string> } {
   return {
     type: 'choice',
-    instructions: `Which component presents the ${block.type} block at this position best for a reader of this answer?`,
+    instructions: `Which component presents blocks[${String(index)}], a ${block.type} block, best for a reader of this answer?`,
     criteria: { ...COMPONENTS[block.type] },
   }
 }
@@ -48,8 +74,9 @@ function isChoice(value: unknown, allowed: readonly string[]): value is JevChoic
 export async function askJev(
   settings: JevSettings, title: string | undefined, blocks: readonly Block[], signal: AbortSignal,
 ): Promise<(JevChoice | undefined)[]> {
-  const state = JSON.stringify({ title: title ?? null, blocks }).slice(0, MAX_STATE_CHARS)
-  const questions = Object.fromEntries(blocks.map((block, index) => [`block_${String(index)}`, question(block)]))
+  const share = Math.floor(MAX_STATE_CHARS / blocks.length)
+  const state = { title: title ?? null, blocks: blocks.map(block => fit(block, share)) }
+  const questions = Object.fromEntries(blocks.map((block, index) => [`block_${String(index)}`, question(block, index)]))
   const response = await fetch(settings.endpoint, {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${settings.apiKey}`, 'Content-Type': 'application/json' },

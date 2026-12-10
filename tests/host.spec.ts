@@ -135,6 +135,27 @@ describe('Jev placements', () => {
     expect(Object.keys(body.questions.block_1!.criteria)).toEqual(['table', 'card-grid'])
   })
 
+  it('sends every block as bounded JSON and asks about each block by its path', async () => {
+    const fetch = answer({ answers: {} })
+    const text = (part: number): Block => ({ type: 'text', markdown: `Part ${String(part)}: ${'lorem ipsum '.repeat(490)}` })
+    const chart = (rows: number): Block => ({
+      type: 'chart', x: { key: 'month', label: 'Month' }, series: [{ key: 'value', label: 'Value' }],
+      data: Array.from({ length: rows }, (_, row) => ({ month: row + 1, value: row * 3 })),
+    })
+    const blocks = [text(1), text(2), text(3), text(4), chart(2), chart(30)]
+    await decide({ title: 'Tall card', blocks }, settings, new AbortController().signal)
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as { state: { title: string; blocks: { type: string; markdown?: string; data?: unknown[] }[] }; questions: Record<string, { instructions: string }> }
+    expect(JSON.stringify(body.state).length).toBeLessThanOrEqual(6_000)
+    expect(body.state.title).toBe('Tall card')
+    expect(body.state.blocks.map(block => block.type)).toEqual(['text', 'text', 'text', 'text', 'chart', 'chart'])
+    expect(body.state.blocks[3]!.markdown).toMatch(/^Part 4: lorem ipsum .*…$/)
+    expect(body.state.blocks[4]!.data).toHaveLength(2)
+    expect(body.state.blocks[5]!.data).toHaveLength(30)
+    expect(body.questions.block_4!.instructions).toContain('blocks[4]')
+    expect(body.questions.block_5!.instructions).toContain('blocks[5]')
+  })
+
   it('falls back to rules when Jev fails or names an unknown component', async () => {
     answer({ detail: 'bad' }, 500)
     expect(await decide(comparison, settings, new AbortController().signal)).toEqual([

@@ -63,6 +63,17 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await expect.poll(() => rows.allInnerTexts()).toEqual(['Alpha\tVALUE-A\tX\t1', 'Beta\tVALUE-B\tY\t2'])
   })
 
+  it('refuses to run an inline event handler inside the card', async () => {
+    const frame = await show(card([{ type: 'summary', text: 'A card.' }], ['callout']))
+    await frame.getByText('A card.').waitFor()
+    const outcome = await frame.locator('#root').evaluate(root => new Promise<string>((settle) => {
+      document.addEventListener('securitypolicyviolation', (event) => { settle(`blocked by ${event.effectiveDirective}`) })
+      Object.assign(window, { handlerRan: () => { settle('ran') } })
+      root.insertAdjacentHTML('beforeend', '<img src="data:," onerror="handlerRan()">')
+    }))
+    expect(outcome).toBe('blocked by script-src-attr')
+  })
+
   it('opens one tab per click on a Markdown link', async () => {
     const frame = await show(card([
       { type: 'text', markdown: 'Read [the docs](https://example.com/docs) first.' },

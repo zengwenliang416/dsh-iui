@@ -1,18 +1,19 @@
 /**
  * The sandboxed frame that hosts the isolated React 19 + Astryx renderer.
  * The frame has an opaque origin (`allow-scripts` only) and a CSP that forbids
- * every network connection, form submission, and external resource; messages
- * are accepted only from this frame's own window.
+ * every network connection, form submission, and external resource, and allows
+ * no script but the renderer's hash, so inline event handlers never run;
+ * messages are accepted only from this frame's own window.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CardState, FrameMessage, FrameTheme, RenderMessage } from '../catalog/protocol.ts'
 import { EMPTY_STATE, MAX_FRAME_HEIGHT } from '../catalog/protocol.ts'
 import type { ResolvedCard } from '../catalog/spec.ts'
-import { ISLAND_CSS, ISLAND_JS } from './island-assets.generated.ts'
+import { ISLAND_CSS, ISLAND_SCRIPT, ISLAND_SCRIPT_SOURCE } from './island-assets.generated.ts'
 import { loadState, saveState } from './card-meta.ts'
 
-const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+const CSP = `default-src 'none'; script-src ${ISLAND_SCRIPT_SOURCE}; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`
 
 /** Inline the renderer so the frame never fetches anything. */
 const SRCDOC = [
@@ -21,7 +22,7 @@ const SRCDOC = [
   `<style>${ISLAND_CSS.replaceAll('</style', '<\\/style')}</style>`,
   '<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style>',
   '</head><body><div id="root"></div>',
-  `<script>${ISLAND_JS.replaceAll('</script', '<\\/script')}</script>`,
+  `<script>${ISLAND_SCRIPT}</script>`,
   '</body></html>',
 ].join('')
 

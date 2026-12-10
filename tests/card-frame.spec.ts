@@ -1,32 +1,22 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
-import { build } from 'tsdown'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { cardHostScript, cardPage } from '../scripts/card-page.mjs'
 
 declare global {
   interface Window { opened: string[] }
 }
 
-let dir: string
 let hostScript: string
 let browser: Browser
 let page: Page
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'dsh-iui-card-frame-'))
-  await build({
-    config: false, entry: { host: 'tests/fixtures/card-host.tsx' }, outDir: dir, format: 'iife', platform: 'browser', dts: false,
-    deps: { alwaysBundle: [/./] }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warn',
-  })
-  hostScript = await readFile(join(dir, 'host.iife.js'), 'utf8')
+  hostScript = await cardHostScript()
   browser = await chromium.launch()
 }, 30_000)
 
 afterAll(async () => {
   await browser.close()
-  await rm(dir, { recursive: true })
 }, 30_000)
 
 afterEach(async () => {
@@ -40,13 +30,14 @@ function card(blocks: readonly object[], components: readonly string[]) {
 async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }) {
   page = await browser.newPage({ viewport })
   page.setDefaultTimeout(5_000)
-  await page.setContent([
-    '<!doctype html><html lang="en"><body><div id="host"></div>',
-    `<script type="application/json" id="card">${JSON.stringify(shown).replaceAll('<', '\\u003c')}</script>`,
-    '<script>window.opened = []; window.open = (url) => { window.opened.push(String(url)); return null }</script>',
-    `<script>${hostScript.replaceAll('</script', '<\\/script')}</script>`,
-    '</body></html>',
-  ].join(''))
+  await page.setContent(cardPage(hostScript, [shown], 'light'))
+  await page.evaluate(() => {
+    window.opened = []
+    window.open = (url) => {
+      window.opened.push(String(url))
+      return null
+    }
+  })
   return page.frameLocator('iframe')
 }
 

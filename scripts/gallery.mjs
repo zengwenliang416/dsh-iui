@@ -1,36 +1,43 @@
-// Render every candidate component of every block type in the real sandboxed renderer and screenshot it.
-import { writeFileSync } from 'node:fs'
+// Render every candidate component of every block type, one card each, through the production card frame and screenshot them.
+// Usage: node scripts/gallery.mjs [out-dir] [light|dark]
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { tsImport } from 'tsx/esm/api'
-import { cardPage, launchBrowser } from './card-page.mjs'
+import { cardHostScript, cardPage, launchBrowser } from './card-page.mjs'
 
-const out = process.argv[2] ?? '/tmp/iui-gallery'
+const out = resolve(process.argv[2] ?? '/tmp/iui-gallery')
+const mode = process.argv[3] ?? 'light'
 const { BLOCK_GUIDES } = await tsImport('../src/prompt.ts', import.meta.url)
 const { COMPONENTS } = await tsImport('../src/catalog/spec.ts', import.meta.url)
-const blocks = []
-const placements = []
-for (const [type, components] of Object.entries(COMPONENTS)) {
-  for (const component of Object.keys(components)) {
-    blocks.push({ type: 'tags', tags: [{ label: `${type} → ${component}`, tone: 'info' }] }, BLOCK_GUIDES[type].example)
-    placements.push({ component: 'badges', source: 'rules' }, { component, source: 'rules' })
-  }
-}
-const mode = process.argv[3] ?? 'light'
-const html = cardPage({ spec: { title: 'Component gallery', blocks }, placements }, mode)
-writeFileSync(`${out}/gallery-${mode}.html`, html)
+const variants = Object.entries(COMPONENTS).flatMap(([type, components]) => Object.keys(components).map(component => ({ type, component, label: `${type} → ${component}` })))
+const cards = variants.map(({ type, component, label }) => ({
+  spec: { blocks: [{ type: 'tags', tags: [{ label, tone: 'info' }] }, BLOCK_GUIDES[type].example] },
+  placements: [{ component: 'badges', source: 'rules' }, { component, source: 'rules' }],
+}))
+mkdirSync(out, { recursive: true })
+const file = `${out}/gallery-${mode}.html`
+writeFileSync(file, cardPage(await cardHostScript(), cards, mode))
 const browser = await launchBrowser()
 const page = await browser.newPage({ viewport: { width: 820, height: 900 } })
 const errors = []
 page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 300)) })
 page.on('pageerror', error => { errors.push(String(error).slice(0, 300)) })
-await page.goto(`file://${out}/gallery-${mode}.html`)
-await page.waitForTimeout(6000)
-await page.screenshot({ path: `${out}/gallery-${mode}.png`, fullPage: true })
-const frame = page.frameLocator('#card')
+await page.goto(`file://${file}`)
+const frames = page.locator('iframe')
 const missing = []
-for (const [type, components] of Object.entries(COMPONENTS)) {
-  for (const component of Object.keys(components)) {
-    if (await frame.getByText(`${type} → ${component}`, { exact: true }).count() === 0) missing.push(`${type}/${component}`)
+for (const [index, { label }] of variants.entries()) {
+  try {
+    const element = await frames.nth(index).elementHandle()
+    await element.scrollIntoViewIfNeeded()
+    const frame = await element.contentFrame()
+    await frame.getByText(label, { exact: true }).waitFor({ timeout: 30_000 })
+    await frame.waitForFunction(() => innerHeight === Math.ceil(document.getElementById('root').getBoundingClientRect().height), undefined, { polling: 100, timeout: 30_000 })
+  } catch (error) {
+    missing.push(`${label}: ${String(error).split('\n')[0]}`)
   }
 }
-console.log(JSON.stringify({ variants: placements.length / 2, height: await page.title(), errors, missing }, null, 1))
+await page.setViewportSize({ width: 820, height: await page.evaluate(() => document.documentElement.scrollHeight) })
+for (const element of await frames.elementHandles()) await (await element.contentFrame()).waitForFunction(() => new Promise(requestAnimationFrame).then(() => true))
+await page.screenshot({ path: `${out}/gallery-${mode}.png` })
+console.log(JSON.stringify({ variants: variants.length, frames: await frames.count(), errors, missing }, null, 1))
 await browser.close()

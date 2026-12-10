@@ -187,6 +187,20 @@ describe('Jev placements', () => {
   })
 })
 
+describe('render check', () => {
+  it('tells the model which valid blocks the reader sees as an error line', async () => {
+    const tool = renderUiTool({ minConfidence: 0.5 })
+    const args = { blocks: [{ type: 'summary', text: 'Year plan' }, { type: 'calendar', events: [{ date: '0000-01-01', title: 'Year zero' }] }] }
+    expect(validateSpec(args)).toEqual([])
+    const value = await tool.execute(args, { signal: new AbortController().signal } as Parameters<typeof tool.execute>[1])
+    const [content] = tool.output.render(args, value as Parameters<typeof tool.output.render>[1])
+    expect(content).toEqual({
+      type: 'text',
+      text: 'The card is shown under your reply. Blocks appear as: callout, calendar. These blocks could not be shown, and the reader sees an error line in their place: blocks[1]: year must be a positive integer, got 0. Describe what the card shows, not a layout it does not use.',
+    })
+  })
+})
+
 describe('tool environment', () => {
   it('declares both tools independent of the session host so remote sessions can call them', () => {
     expect(renderUiTool({ minConfidence: 0.5 }).environment).toBe('independent')

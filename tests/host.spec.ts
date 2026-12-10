@@ -80,6 +80,15 @@ describe('content validation', () => {
       'blocks[3].outputs[0].decimals must be from 0 to 10',
     ])
   })
+
+  it('rejects a card whose JSON exceeds 32768 characters', () => {
+    const card = (chars: number) => ({ blocks: [{ type: 'summary', text: 'x'.repeat(chars) }] })
+    const overhead = JSON.stringify(card(0)).length
+    expect(validateSpec(card(32_768 - overhead))).toEqual([])
+    expect(validateSpec(card(208_930))).toEqual([
+      `the card is ${String(208_930 + overhead)} characters as JSON; at most 32768 are allowed, so shorten its text or drop blocks`,
+    ])
+  })
 })
 
 describe('rule placements', () => {

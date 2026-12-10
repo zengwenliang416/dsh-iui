@@ -15,7 +15,7 @@ const LIMITS = {
   blocks: 10, attributes: 8, items: 12, options: 8, inputs: 6, outputs: 6, steps: 12, metrics: 8,
   checklist: 12, faq: 10, sections: 6, series: 4, rows: 60, codeChars: 8_000, tags: 20,
   markdownChars: 6_000, events: 20, treeNodes: 60, treeDepth: 4, gallery: 12, terms: 20, shortcuts: 20,
-  sources: 12, status: 20, timerMinutes: 180, people: 12, calendar: 40,
+  sources: 12, status: 20, timerMinutes: 180, people: 12, calendar: 40, decimals: 10,
 } as const
 
 /** Tree node fields, checked recursively because a JSON schema here cannot refer to itself. */
@@ -113,6 +113,9 @@ function checkCalculator(errors: string[], path: string, block: CalculatorBlock)
   })
   const initial = Object.fromEntries(block.inputs.map(input => [input.key, input.value]))
   block.outputs.forEach((output, index) => {
+    if (output.decimals !== undefined && (output.decimals < 0 || output.decimals > LIMITS.decimals)) {
+      errors.push(`${path}.outputs[${String(index)}].decimals must be from 0 to ${String(LIMITS.decimals)}`)
+    }
     const at = `${path}.outputs[${String(index)}].formula`
     try {
       checkFormula(output.formula, keys)

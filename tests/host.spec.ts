@@ -68,6 +68,18 @@ describe('content validation', () => {
       'blocks[0].outputs[0].formula "1 / n": result must be a finite JSON number',
     ])
   })
+
+  it('rejects calculator decimals outside 0 to 10', () => {
+    const calculator = (decimals: number) => ({
+      type: 'calculator',
+      inputs: [{ key: 'total', label: 'Total', min: 0, max: 10, step: 1, value: 3 }],
+      outputs: [{ label: 'Half', formula: 'total / 2', decimals }],
+    })
+    expect(validateSpec({ blocks: [calculator(-1), calculator(0), calculator(10), calculator(101)] })).toEqual([
+      'blocks[0].outputs[0].decimals must be from 0 to 10',
+      'blocks[3].outputs[0].decimals must be from 0 to 10',
+    ])
+  })
 })
 
 describe('rule placements', () => {

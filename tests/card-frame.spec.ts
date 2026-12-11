@@ -1,9 +1,10 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cardHostScript, cardPage } from '../scripts/card-page.mjs'
+import type { CardState } from '../src/catalog/protocol.ts'
 
 declare global {
-  interface Window { opened: string[] }
+  interface Window { opened: string[]; states: CardState[] }
 }
 
 let hostScript: string
@@ -33,6 +34,10 @@ async function show(shown: ReturnType<typeof card>, viewport = { width: 800, hei
   await page.setContent(cardPage(hostScript, [shown], 'light'))
   await page.evaluate(() => {
     window.opened = []
+    window.states = []
+    window.addEventListener('message', (event: MessageEvent<{ kind?: string; state: CardState } | null>) => {
+      if (event.data?.kind === 'dsh-iui:state') window.states.push(event.data.state)
+    })
     window.open = (url) => {
       window.opened.push(String(url))
       return null
@@ -126,5 +131,156 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await page.mouse.wheel(0, 100)
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
     expect(await root.evaluate(() => scrollY)).toBe(0)
+  })
+
+  const quiz = {
+    type: 'choice', prompt: 'Which level holds block 261?', correct: 'single',
+    options: [{ id: 'direct', label: 'Direct', detail: 'Direct entries end at block 4.' }, { id: 'single', label: 'Single indirect', detail: 'Block 261 starts the second indirect block.' }],
+  }
+
+  it('reports a choice made in segments with the arrow, Home, and End keys and marks the verdict beside the explanation', async () => {
+    const frame = await show(card([quiz], ['segmented']))
+    const group = frame.getByRole('radiogroup', { name: 'Which level holds block 261?' })
+    const direct = group.getByRole('radio', { name: 'Direct', exact: true })
+    const single = group.getByRole('radio', { name: 'Single indirect' })
+    await direct.check()
+    await frame.getByText('Not quite').waitFor()
+    await frame.getByText('Direct entries end at block 4.').waitFor()
+    await direct.press('ArrowRight')
+    await frame.getByText('Correct', { exact: true }).waitFor()
+    expect(await single.isChecked()).toBe(true)
+    expect(await page.evaluate(() => window.states.at(-1)?.selections)).toEqual({ 0: 'single' })
+    await single.press('Home')
+    await frame.getByText('Not quite').waitFor()
+    expect(await direct.isChecked()).toBe(true)
+    expect(await page.evaluate(() => window.states.at(-1)?.selections)).toEqual({ 0: 'direct' })
+    await direct.press('End')
+    await frame.getByText('Correct', { exact: true }).waitFor()
+    expect(await page.evaluate(() => window.states.at(-1)?.selections)).toEqual({ 0: 'single' })
+  })
+
+  it('shows checklist progress beside the title and keeps the count as the list description', async () => {
+    const frame = await show(card([{
+      type: 'checklist', title: 'Before the exam', items: [{ id: 'units', label: 'Check units' }, { id: 'total', label: 'Recompute the total' }],
+    }], ['checkbox-list']))
+    await frame.getByText('0 / 2 done').waitFor()
+    await frame.getByRole('checkbox', { name: 'Check units' }).check()
+    await frame.getByText('1 / 2 done').waitFor()
+    const list = frame.getByRole('group', { name: 'Before the exam' })
+    expect(await list.evaluate(group => (group.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent).join(' '))).toBe('1 / 2')
+    expect(await page.evaluate(() => window.states.at(-1)?.checks)).toEqual({ 0: ['units'] })
+  })
+
+  it('ticks checklist cards from the keyboard and reports the progress', async () => {
+    const frame = await show(card([{
+      type: 'checklist', title: 'Before the exam', items: [{ id: 'units', label: 'Check units' }, { id: 'total', label: 'Recompute the total', detail: 'Multiply sessions by length.' }],
+    }], ['cards']))
+    await frame.getByText('0 / 2 done').waitFor()
+    const units = frame.getByRole('checkbox', { name: 'Check units' })
+    const total = frame.getByRole('checkbox', { name: 'Recompute the total' })
+    await units.press('Space')
+    await frame.getByText('1 / 2 done').waitFor()
+    expect(await units.isChecked()).toBe(true)
+    expect(await page.evaluate(() => window.states.at(-1)?.checks)).toEqual({ 0: ['units'] })
+    await total.press('Enter')
+    await frame.getByText('2 / 2 done').waitFor()
+    expect(await total.isChecked()).toBe(true)
+    expect(await page.evaluate(() => window.states.at(-1)?.checks)).toEqual({ 0: ['units', 'total'] })
+    await units.press('Enter')
+    await frame.getByText('1 / 2 done').waitFor()
+    expect(await units.isChecked()).toBe(false)
+    expect(await page.evaluate(() => window.states.at(-1)?.checks)).toEqual({ 0: ['total'] })
+  })
+
+  it('pages a carousel one named slide at a time with its buttons and the arrow keys', async () => {
+    const frame = await show(card([{
+      type: 'gallery', title: 'Architecture styles', items: [
+        { title: 'Layered', text: 'Separates concerns.' }, { title: 'Event-driven', text: 'Reacts to events.' }, { title: 'Pipeline', text: 'Passes data along.' },
+      ],
+    }], ['carousel']))
+    const carousel = frame.getByRole('region', { name: 'Architecture styles' })
+    const shownSlide = async () => (await carousel.getByRole('group').allInnerTexts()).map(text => text.split('\n')[0])
+    const previous = carousel.getByRole('button', { name: 'Scroll left' })
+    const next = carousel.getByRole('button', { name: 'Scroll right' })
+    const isFocused = () => carousel.evaluate(element => element.ownerDocument.activeElement === element)
+    await carousel.getByRole('group', { name: 'Slide 1 of 3' }).getByText('Layered').waitFor()
+    expect(await carousel.getAttribute('aria-roledescription')).toBe('carousel')
+    expect(await carousel.getByRole('group', { name: 'Slide 1 of 3' }).getAttribute('aria-roledescription')).toBe('slide')
+    expect(await shownSlide()).toEqual(['Layered'])
+    expect(await previous.isDisabled()).toBe(true)
+    await next.click()
+    await carousel.getByRole('group', { name: 'Slide 2 of 3' }).getByText('Event-driven').waitFor()
+    expect(await shownSlide()).toEqual(['Event-driven'])
+    await next.press('ArrowRight')
+    await carousel.getByRole('group', { name: 'Slide 3 of 3' }).getByText('Pipeline').waitFor()
+    expect(await next.isDisabled()).toBe(true)
+    expect(await isFocused()).toBe(true)
+    await carousel.press('ArrowRight')
+    expect(await shownSlide()).toEqual(['Pipeline'])
+    await carousel.press('ArrowLeft')
+    await carousel.getByRole('group', { name: 'Slide 2 of 3' }).getByText('Event-driven').waitFor()
+    await previous.click()
+    await carousel.getByRole('group', { name: 'Slide 1 of 3' }).getByText('Layered').waitFor()
+    expect(await previous.isDisabled()).toBe(true)
+    expect(await isFocused()).toBe(true)
+    expect(await frame.locator('#root').evaluate(root => [...root.querySelectorAll('*')].filter(element => element.scrollWidth > element.clientWidth + 1 && ['auto', 'scroll'].includes(getComputedStyle(element).overflowX)).length)).toBe(0)
+  })
+
+  it('restores what the reader chose, ticked, dragged, and opened after a reload', async () => {
+    page = await browser.newPage({ viewport: { width: 728, height: 1600 } })
+    page.setDefaultTimeout(5_000)
+    const shown = card([
+      { type: 'choice', prompt: 'Pick a response', correct: 'gone', options: [
+        { id: 'gone', label: '410 Gone', detail: 'Permanent removal.' },
+        { id: 'missing', label: '404 Not Found', detail: 'Not found.' },
+      ] },
+      { type: 'checklist', title: 'Before leaving', items: [{ id: 'window', label: 'Close the window' }, { id: 'keys', label: 'Take the keys' }] },
+      { type: 'calculator', inputs: [{ key: 'hours', label: 'Hours', value: 2, min: 0, max: 10 }], outputs: [{ label: 'Total', formula: 'hours * 2' }] },
+      { type: 'sections', sections: [{ id: 'early', label: 'Early', text: 'Early plan' }, { id: 'late', label: 'Late', text: 'Late plan' }] },
+      { type: 'calendar', events: [{ date: '2026-11-09', title: 'Review' }, { date: '2026-11-12', title: 'Handoff' }] },
+    ], ['option-cards', 'checkbox-list', 'sliders', 'tabs', 'calendar'])
+    await page.route('http://card.test/', route => route.fulfill({ contentType: 'text/html', body: cardPage(hostScript, [shown], 'dark', 680) }))
+    await page.goto('http://card.test/')
+    const frame = page.frameLocator('iframe')
+    await frame.getByText('410 Gone', { exact: true }).click()
+    await frame.getByRole('checkbox', { name: 'Close the window' }).check()
+    await frame.getByRole('button', { name: 'Late' }).click()
+    await frame.getByRole('button', { name: /November 12/ }).click()
+    const slider = frame.getByRole('slider', { name: 'Hours' })
+    await slider.scrollIntoViewIfNeeded()
+    const thumb = await slider.boundingBox()
+    if (thumb === null) throw new Error('The Hours slider has no box')
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(thumb.x + thumb.width / 2 + 150, thumb.y + thumb.height / 2, { steps: 6 })
+    await page.mouse.up()
+    const hours = Number(await slider.getAttribute('aria-valuenow'))
+    expect(hours).toBeGreaterThan(2)
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('card-0') ?? '{}') as Partial<CardState>).values?.[2]?.hours)).toBe(hours)
+    await page.reload()
+    await frame.getByText('Permanent removal.').waitFor()
+    expect(await frame.getByRole('checkbox', { name: '410 Gone' }).isChecked()).toBe(true)
+    const checklist = frame.getByRole('group', { name: 'Before leaving', exact: true })
+    expect(await checklist.evaluate(group => (group.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent).join(' '))).toBe('1 / 2')
+    expect(await checklist.getByRole('checkbox', { name: 'Close the window' }).isChecked()).toBe(true)
+    await frame.getByText('1 / 2 done').waitFor()
+    expect(await frame.getByRole('button', { name: 'Late' }).getAttribute('aria-current')).toBe('true')
+    await frame.getByText('Late plan').waitFor()
+    await frame.getByText('Handoff').waitFor()
+    expect(await slider.getAttribute('aria-valuenow')).toBe(String(hours))
+  })
+
+  it('turns a comparison of few items and many attributes into one column per item', async () => {
+    const frame = await show(card([{
+      type: 'comparison',
+      attributes: [{ key: 'price', label: 'Price', unit: 'CNY' }, { key: 'zoom', label: 'Zoom' }, { key: 'net', label: 'Network' }, { key: 'care', label: 'Service' }],
+      items: [
+        { name: 'Alpha', note: 'Mainland model', values: { price: 5000, zoom: '2x crop', net: 'Full', care: 'Local' } },
+        { name: 'Beta', values: { price: 4800, zoom: '5x optical', net: 'Partial', care: 'None' } },
+      ],
+    }], ['table']))
+    await expect.poll(() => frame.getByRole('columnheader').allInnerTexts()).toEqual(['Alpha\nMainland model', 'Beta'])
+    await expect.poll(() => frame.getByRole('rowheader').allInnerTexts()).toEqual(['Price CNY', 'Zoom', 'Network', 'Service'])
+    await expect.poll(() => frame.getByRole('row', { name: /^Zoom/ }).getByRole('cell').allInnerTexts()).toEqual(['2x crop', '5x optical'])
   })
 })

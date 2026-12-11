@@ -1,120 +1,173 @@
 /** Data blocks: comparison, metrics, and chart. */
 
 import '@astryxdesign/charts/charts.css'
-import { Card, Grid, MetadataList, MetadataListItem, ProgressBar, Table, Text, VStack } from '@astryxdesign/core'
 import { area, bar, Chart, ChartAxis, ChartGrid, dot, line } from '@astryxdesign/charts'
 import type { ChartBlock, ComparisonBlock, MetricsBlock } from '../../src/catalog/spec.ts'
-import { BlockTitle, formatValue } from './shared.tsx'
+import { columns, formatValue, Meter, Section } from './shared.tsx'
 
-/** Comparison as a table or one card per item. */
-export function ComparisonView({ block, component }: { block: ComparisonBlock; component: string }) {
-  if (component === 'table') {
-    const column = (index: number) => `attribute-${String(index)}`
-    const data = block.items.map((item, index) => ({
-      id: index, name: item.name, ...Object.fromEntries(block.attributes.map((attribute, at) => [column(at), item.values[attribute.key]])),
-    }))
-    const columns = [
-      { key: 'name', header: '' },
-      ...block.attributes.map((attribute, at) => ({
-        key: column(at),
-        header: attribute.unit === undefined ? attribute.label : `${attribute.label} (${attribute.unit})`,
-        renderCell: (row: Record<string, unknown>) => {
-          const value = row[column(at)]
-          return typeof value === 'string' || typeof value === 'number' ? formatValue(value) : ''
-        },
-      })),
-    ]
+function isNumeric(value: unknown): boolean {
+  return typeof value === 'number' || (typeof value === 'string' && /^[-+−≈~]?\s?[\d,.]+\s?%?$/.test(value.trim()))
+}
+
+function numeric(flag: boolean): { className?: string } {
+  return flag ? { className: 'is-num' } : {}
+}
+
+function ComparisonTable({ block }: { block: ComparisonBlock }) {
+  const cell = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? formatValue(value) : ''
+  const attributeHead = (attribute: ComparisonBlock['attributes'][number]) => (
+    <>{attribute.label}{attribute.unit !== undefined && <> <span className="iui-unit">{attribute.unit}</span></>}</>
+  )
+  const itemHead = (item: ComparisonBlock['items'][number]) => (
+    <>{item.name}{item.note !== undefined && <span className="iui-cell-note">{item.note}</span>}</>
+  )
+  const transposed = block.items.length <= 3 && block.attributes.length > block.items.length + 1
+  if (transposed) {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Table data={data} columns={columns} idKey="id" dividers="rows" density="balanced" textOverflow="wrap" />
-      </VStack>
+      <div className="iui-table-wrap iui-flush">
+        <table className="iui-table is-transposed" style={columns(block.items.length + 1)}>
+          <thead>
+            <tr>
+              <td />
+              {block.items.map(item => <th key={item.name} scope="col">{itemHead(item)}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {block.attributes.map(attribute => (
+              <tr key={attribute.key}>
+                <th scope="row"><span className="iui-row-label">{attributeHead(attribute)}</span></th>
+                {block.items.map(item => <td key={item.name} {...numeric(isNumeric(item.values[attribute.key]))}>{cell(item.values[attribute.key])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     )
   }
+  const numericColumn = block.attributes.map(attribute => block.items.every(item => isNumeric(item.values[attribute.key])))
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <Grid columns={{ minWidth: 200 }} gap={3}>
-        {block.items.map(item => (
-          <Card key={item.name} padding={3} variant="muted">
-            <VStack gap={1}>
-              <Text weight="semibold">{item.name}</Text>
-              {block.attributes.map((attribute) => {
-                const value = item.values[attribute.key]
-                return value === undefined ? null : <Text key={attribute.key} type="supporting">{attribute.label}: {formatValue(value, attribute.unit)}</Text>
-              })}
-              {item.note !== undefined && <Text type="supporting">{item.note}</Text>}
-            </VStack>
-          </Card>
-        ))}
-      </Grid>
-    </VStack>
+    <div className="iui-table-wrap iui-flush">
+      <table className="iui-table" style={columns(block.attributes.length + 1)}>
+        <thead>
+          <tr>
+            <td />
+            {block.attributes.map((attribute, at) => <th key={attribute.key} scope="col" {...numeric(numericColumn[at] === true)}>{attributeHead(attribute)}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {block.items.map(item => (
+            <tr key={item.name}>
+              <th scope="row">{itemHead(item)}</th>
+              {block.attributes.map((attribute, at) => <td key={attribute.key} {...numeric(numericColumn[at] === true)}>{cell(item.values[attribute.key])}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
-/** Metrics as stat cards, a metadata list, or progress bars. */
+/**
+ * Comparison as a table or one column per item. A table of up to three items with more attributes than
+ * items plus one is transposed: one column per item, attributes down the rows.
+ */
+export function ComparisonView({ block, component }: { block: ComparisonBlock; component: string }) {
+  if (component === 'table') return <Section title={block.title}><ComparisonTable block={block} /></Section>
+  return (
+    <Section title={block.title}>
+      <div className="iui-cells iui-flush" style={columns(Math.min(block.items.length, 3))}>
+        {block.items.map(item => (
+          <div key={item.name} className="iui-cell">
+            <p className="iui-text is-strong">{item.name}</p>
+            {item.note !== undefined && <p className="iui-note">{item.note}</p>}
+            <dl className="iui-facts">
+              {block.attributes.map((attribute) => {
+                const value = item.values[attribute.key]
+                return value === undefined ? null : <div key={attribute.key}><dt>{attribute.label}</dt><dd>{formatValue(value, attribute.unit)}</dd></div>
+              })}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+/** Metrics as large figures, a label and value list, or progress bars. */
 export function MetricsView({ block, component }: { block: MetricsBlock; component: string }) {
   if (component === 'progress') {
     return (
-      <VStack gap={3}>
-        <BlockTitle title={block.title} />
-        {block.metrics.map(metric => metric.max === undefined || typeof metric.value !== 'number'
-          // A figure without a known whole is not a share; it reads as a plain value.
-          ? <Text key={metric.label}>{metric.label}: {formatValue(metric.value, metric.unit)}</Text>
-          : (
-              <ProgressBar key={metric.label} label={metric.label} value={metric.value} max={metric.max} hasValueLabel
-                formatValueLabel={(value, max) => `${formatValue(value, metric.unit)} / ${formatValue(max, metric.unit)}`} />
-            ))}
-      </VStack>
+      <Section title={block.title}>
+        <dl className="iui-rows iui-flush">
+          {block.metrics.map(metric => (
+            <div key={metric.label} className="iui-row is-gauge">
+              <dt>{metric.label}</dt>
+              {metric.max === undefined || typeof metric.value !== 'number'
+                ? <dd className="iui-amount">{formatValue(metric.value, metric.unit)}</dd>
+                : (
+                    <>
+                      <dd className="iui-amount">{formatValue(metric.value, metric.unit)} / {formatValue(metric.max, metric.unit)}</dd>
+                      <dd className="iui-gauge"><Meter value={metric.value} max={metric.max} label={metric.label} isData /></dd>
+                    </>
+                  )}
+            </div>
+          ))}
+        </dl>
+      </Section>
     )
   }
   if (component === 'metadata') {
     return (
-      <MetadataList {...block.title === undefined ? {} : { title: block.title }} columns="multi">
-        {block.metrics.map(metric => (
-          <MetadataListItem key={metric.label} label={metric.label}>
-            {formatValue(metric.value, metric.unit)}{metric.note === undefined ? '' : ` · ${metric.note}`}
-          </MetadataListItem>
-        ))}
-      </MetadataList>
+      <Section title={block.title}>
+        <dl className="iui-rows iui-flush">
+          {block.metrics.map(metric => (
+            <div key={metric.label} className="iui-row is-pair">
+              <dt>{metric.label}</dt>
+              <dd>{formatValue(metric.value, metric.unit)}{metric.note !== undefined && <span className="iui-cell-note">{metric.note}</span>}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <Grid columns={{ minWidth: 150 }} gap={3}>
+    <Section title={block.title}>
+      <dl className="iui-cells is-figures iui-flush" style={columns(Math.min(block.metrics.length, 4))}>
         {block.metrics.map(metric => (
-          <Card key={metric.label} padding={3} variant="muted">
-            <VStack gap={1}>
-              <Text type="supporting">{metric.label}</Text>
-              <Text type="display-3" hasTabularNumbers>{formatValue(metric.value, metric.unit)}</Text>
-              {metric.note !== undefined && <Text type="supporting">{metric.note}</Text>}
-            </VStack>
-          </Card>
+          <div key={metric.label} className="iui-cell">
+            <dt className="iui-note">{metric.label}</dt>
+            <dd className="iui-figure">
+              <span className={isNumeric(metric.value) ? 'iui-figure-value is-num' : 'iui-figure-value'}>{formatValue(metric.value)}</span>
+              {metric.unit !== undefined && <> <span className="iui-figure-unit">{metric.unit}</span></>}
+            </dd>
+            {metric.note !== undefined && <dd className="iui-note">{metric.note}</dd>}
+          </div>
         ))}
-      </Grid>
-    </VStack>
+      </dl>
+    </Section>
   )
 }
+
+const SERIES_COLORS = ['teal', 'orange', 'purple', 'pink'].map(hue => `var(--color-data-categorical-${hue})`)
 
 /** Chart as bars, lines, areas, or dots over the x field. */
 export function ChartView({ block, component }: { block: ChartBlock; component: string }) {
   const grouped = block.series.length > 1
-  const series = block.series.map((entry) => {
+  const series = block.series.map((entry, index) => {
+    const color = SERIES_COLORS[index]
     switch (component) {
       // Straight segments: a smoothed curve would draw values between points that the data does not contain.
-      case 'line': return line(entry.key, { label: entry.label, dots: true, curve: 'linear' })
-      case 'area': return area(entry.key, { label: entry.label, curve: 'linear' })
-      case 'scatter': return dot(entry.key, { label: entry.label })
-      default: return bar(entry.key, { label: entry.label, ...grouped ? { group: 'series' } : {} })
+      case 'line': return line(entry.key, { label: entry.label, color, dots: true, curve: 'linear' })
+      case 'area': return area(entry.key, { label: entry.label, color, curve: 'linear' })
+      case 'scatter': return dot(entry.key, { label: entry.label, color })
+      default: return bar(entry.key, { label: entry.label, color, ...grouped ? { group: 'series' } : {} })
     }
   })
   const unit = block.unit
   // Bars need a category axis, so their x values are drawn as labels even when numeric.
   const data = block.data.map(row => component === 'bar' ? { ...row, [block.x.key]: String(row[block.x.key]) } : { ...row })
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
+    <Section title={block.title}>
       <Chart data={data} xKey={block.x.key} series={series} height={260} margin={{ left: unit === undefined ? 48 : 72 }}
         grid={<ChartGrid horizontal />}
         axes={(
@@ -124,7 +177,7 @@ export function ChartView({ block, component }: { block: ChartBlock; component: 
           </>
         )}
         legend={grouped} tooltip />
-      <Text type="supporting">{block.x.label}{unit === undefined ? '' : ` · ${unit}`}</Text>
-    </VStack>
+      <p className="iui-note">{block.x.label}{unit === undefined ? '' : ` · ${unit}`}</p>
+    </Section>
   )
 }

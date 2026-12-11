@@ -1,8 +1,7 @@
 /** One block in its placed component, the context every block renders in, and the boundary around a block that fails. */
 
 import { Component, type ReactNode } from 'react'
-import { Banner } from '@astryxdesign/core'
-import { Theme, defineTheme } from '@astryxdesign/core/theme'
+import { Theme } from '@astryxdesign/core/theme'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import zhCN from '@astryxdesign/core/locales/zh-CN.generated.js'
 import type { CardState, FrameTheme } from '../../src/catalog/protocol.ts'
@@ -12,7 +11,8 @@ import { CalculatorView, ChecklistView, ChoiceView, FaqView, SectionsView, Steps
 import {
   CalendarView, GalleryView, GlossaryView, PeopleView, ShortcutsView, SourcesView, StatusView, TextView, TimelineView, TimerView, TreeView,
 } from './more-blocks.tsx'
-import { CopyContext, useCopy, type CardCopy } from './shared.tsx'
+import type { themeFor } from './look.ts'
+import { CopyContext, Mark, Section, useCopy, type CardCopy } from './shared.tsx'
 import { CodeView, NoticeView, QuoteView, SummaryView, TagsView } from './static-blocks.tsx'
 
 export function BlockView({ block, component, index, state, update }: {
@@ -62,7 +62,7 @@ export function BlockView({ block, component, index, state, update }: {
 }
 
 function BlockFailed(): ReactNode {
-  return <Banner status="error" title={useCopy().blockFailed} />
+  return <Section><p className="iui-text"><Mark tone="danger">{useCopy().blockFailed}</Mark></p></Section>
 }
 
 export class BlockBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -75,16 +75,6 @@ export class BlockBoundary extends Component<{ children: ReactNode }, { failed: 
   override render() {
     return this.state.failed ? <BlockFailed /> : this.props.children
   }
-}
-
-/**
- * The renderer theme for a host frame theme.
- * @param frame - Host colors, or undefined for the renderer's own theme.
- * @returns The Astryx theme, with the host accent when there is one.
- */
-export function themeFor(frame: FrameTheme | undefined) {
-  const accent = frame?.accent
-  return defineTheme({ name: 'dsh', tokens: accent === undefined ? {} : { '--color-accent': [accent, accent] } })
 }
 
 /**

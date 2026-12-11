@@ -4,54 +4,58 @@
  * hands them to the host, which opens web addresses outside the card.
  */
 
-import { useEffect, useMemo, useState, type ComponentProps } from 'react'
-import {
-  Avatar, Badge, Button, Calendar, Card, Carousel, Citation, Grid, HStack, InfoTip, Kbd, List, ListItem, Markdown,
-  MetadataList, MetadataListItem, ProgressBar, StatusDot, Step, Stepper, Table, Text, Timer, TreeList, VStack,
-} from '@astryxdesign/core'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Avatar, Button, Calendar, Citation, InfoTip, Kbd, Markdown, TreeList } from '@astryxdesign/core'
+import { useTranslator } from '@astryxdesign/core/i18n'
 import type { TreeListItemData } from '@astryxdesign/core/TreeList'
 import type {
   CalendarBlock, GalleryBlock, GlossaryBlock, PeopleBlock, ShortcutsBlock, SourcesBlock, StatusBlock, TextBlock,
   TimelineBlock, TimerBlock, TreeBlock, TreeNode,
 } from '../../src/catalog/spec.ts'
-import { BlockTitle, openLink, useCopy } from './shared.tsx'
+import { columns, Icon, Mark, Meter, openLink, Section, useCopy } from './shared.tsx'
 
 /** Markdown explanation; links open outside the card. */
 export function TextView({ block, component }: { block: TextBlock; component: string }) {
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
+    <Section title={block.title}>
       <Markdown density={component === 'compact' ? 'compact' : 'default'} headingLevelStart={4}>
         {block.markdown}
       </Markdown>
-    </VStack>
+    </Section>
   )
 }
 
-/** Timeline as vertical steps or a dated list. */
+/** Timeline as a vertical line of events or a dated list. */
 export function TimelineView({ block, component }: { block: TimelineBlock; component: string }) {
   if (component === 'vertical-steps') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Stepper activeStep={block.events.length} orientation="vertical">
+      <Section title={block.title}>
+        <ol className="iui-timeline">
           {block.events.map((event, index) => (
-            <Step key={index} step={index} label={`${event.date} · ${event.title}`} {...event.detail === undefined ? {} : { description: event.detail }} />
+            <li key={index}>
+              <p className="iui-note">{event.date}</p>
+              <p className="iui-text is-strong">{event.title}</p>
+              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+            </li>
           ))}
-        </Stepper>
-      </VStack>
+        </ol>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List density="balanced" hasDividers>
+    <Section title={block.title}>
+      <ol className="iui-rows iui-flush">
         {block.events.map((event, index) => (
-          <ListItem key={index} label={event.title} startContent={<Text type="supporting" hasTabularNumbers>{event.date}</Text>}
-            {...event.detail === undefined ? {} : { description: event.detail }} />
+          <li key={index} className="iui-row">
+            <span className="iui-row-lead iui-note">{event.date}</span>
+            <div className="iui-row-main">
+              <p className="iui-text is-strong">{event.title}</p>
+              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+            </div>
+          </li>
         ))}
-      </List>
-    </VStack>
+      </ol>
+    </Section>
   )
 }
 
@@ -69,15 +73,15 @@ function treeItems(nodes: readonly TreeNode[], prefix: string): TreeListItemData
 
 function NestedList({ nodes, depth }: { nodes: readonly TreeNode[]; depth: number }) {
   return (
-    <VStack gap={1}>
+    <ul className="iui-outline">
       {nodes.map((node, index) => (
-        <div key={index} style={{ paddingInlineStart: depth * 16 }}>
-          <Text weight={depth === 0 ? 'semibold' : 'normal'}>{node.label}</Text>
-          {node.detail !== undefined && <Text type="supporting"> — {node.detail}</Text>}
+        <li key={index}>
+          <span className={depth === 0 ? 'iui-text is-strong' : 'iui-text'}>{node.label}</span>
+          {node.detail !== undefined && <span className="iui-text is-muted"> — {node.detail}</span>}
           {node.children !== undefined && <NestedList nodes={node.children} depth={depth + 1} />}
-        </div>
+        </li>
       ))}
-    </VStack>
+    </ul>
   )
 }
 
@@ -85,65 +89,104 @@ function NestedList({ nodes, depth }: { nodes: readonly TreeNode[]; depth: numbe
 export function TreeView({ block, component }: { block: TreeBlock; component: string }) {
   const items = useMemo(() => treeItems(block.nodes, ''), [block.nodes])
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
+    <Section title={block.title}>
       {component === 'tree' ? <TreeList items={items} density="balanced" /> : <NestedList nodes={block.nodes} depth={0} />}
-    </VStack>
+    </Section>
   )
 }
 
-/** Parallel items as a carousel or a grid. */
-export function GalleryView({ block, component }: { block: GalleryBlock; component: string }) {
-  const cards = block.items.map(item => (
-    <Card key={item.title} padding={4} variant="muted" {...component === 'carousel' ? { width: 280 } : {}}>
-      <VStack gap={2}>
-        {item.tag !== undefined && <HStack><Badge variant="info" label={item.tag} /></HStack>}
-        <Text weight="semibold">{item.title}</Text>
-        <Text type="supporting">{item.text}</Text>
-      </VStack>
-    </Card>
-  ))
+function GalleryItem({ item }: { item: GalleryBlock['items'][number] }) {
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      {component === 'carousel'
-        ? <Carousel aria-label={block.title ?? block.items[0]?.title ?? ''} gap={3} hasButtons>{cards}</Carousel>
-        : <Grid columns={{ minWidth: 220 }} gap={3}>{cards}</Grid>}
-    </VStack>
+    <>
+      {item.tag !== undefined && <p><span className="iui-tag">{item.tag}</span></p>}
+      <p className="iui-text is-strong">{item.title}</p>
+      <p className="iui-text is-muted">{item.text}</p>
+    </>
+  )
+}
+
+/** Parallel items paged one at a time or laid out as a grid. */
+export function GalleryView({ block, component }: { block: GalleryBlock; component: string }) {
+  const translate = useTranslator()
+  const [page, setPage] = useState(0)
+  const region = useRef<HTMLDivElement>(null)
+  const previous = useRef<HTMLButtonElement>(null)
+  const next = useRef<HTMLButtonElement>(null)
+  if (component !== 'carousel') {
+    return (
+      <Section title={block.title}>
+        <div className="iui-cells iui-flush" style={columns(Math.min(block.items.length, 3))}>
+          {block.items.map(item => <div key={item.title} className="iui-cell"><GalleryItem item={item} /></div>)}
+        </div>
+      </Section>
+    )
+  }
+  const total = block.items.length
+  const last = total - 1
+  const shown = Math.min(page, last)
+  const turn = (to: number) => {
+    if (to < 0 || to > last) return
+    const disabling = to === 0 ? previous.current : to === last ? next.current : null
+    if (disabling !== null && disabling === disabling.ownerDocument.activeElement) region.current?.focus()
+    setPage(to)
+  }
+  return (
+    <Section title={block.title}>
+      <div ref={region} className="iui-carousel" role="region" aria-roledescription="carousel" aria-label={block.title ?? block.items[0]?.title ?? ''} tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          turn(shown + (event.key === 'ArrowLeft' ? -1 : 1))
+        }}>
+        <div className="iui-slides">
+          {block.items.map((item, index) => (
+            <div key={item.title} className={index === shown ? 'iui-slide is-shown' : 'iui-slide'} role="group" aria-roledescription="slide"
+              aria-label={translate('@astryx.carousel.slideLabel', { current: index + 1, total })}>
+              <GalleryItem item={item} />
+            </div>
+          ))}
+        </div>
+        <span className="iui-pager">
+          <button ref={previous} type="button" aria-label={translate('@astryx.carousel.scrollLeft')} disabled={shown === 0} onClick={() => { turn(shown - 1) }}>
+            <Icon name="previous" />
+          </button>
+          <span className="iui-note" aria-live="polite">{shown + 1} / {total}</span>
+          <button ref={next} type="button" aria-label={translate('@astryx.carousel.scrollRight')} disabled={shown === last} onClick={() => { turn(shown + 1) }}>
+            <Icon name="next" />
+          </button>
+        </span>
+      </div>
+    </Section>
   )
 }
 
 /** Glossary as a definition list, inline definition tips, or a list. */
 export function GlossaryView({ block, component }: { block: GlossaryBlock; component: string }) {
-  if (component === 'metadata') {
-    return (
-      <MetadataList {...block.title === undefined ? {} : { title: block.title }} columns="single" label={{ position: 'start', width: 140 }}>
-        {block.terms.map(term => <MetadataListItem key={term.term} label={term.term}>{term.definition}</MetadataListItem>)}
-      </MetadataList>
-    )
-  }
   if (component === 'infotips') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <HStack gap={3} wrap="wrap">
+      <Section title={block.title}>
+        <ul className="iui-terms">
           {block.terms.map(term => (
-            <HStack key={term.term} gap={1} align="center">
-              <Text weight="medium">{term.term}</Text>
+            <li key={term.term}>
+              <span className="iui-text is-strong">{term.term}</span>
               <InfoTip label={term.term} content={term.definition} size="sm" />
-            </HStack>
+            </li>
           ))}
-        </HStack>
-      </VStack>
+        </ul>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List density="balanced" hasDividers>
-        {block.terms.map(term => <ListItem key={term.term} label={term.term} description={term.definition} />)}
-      </List>
-    </VStack>
+    <Section title={block.title}>
+      <dl className="iui-rows iui-flush">
+        {block.terms.map(term => (
+          <div key={term.term} className={component === 'metadata' ? 'iui-row is-pair' : 'iui-row is-stacked'}>
+            <dt className={component === 'metadata' ? undefined : 'iui-text is-strong'}>{term.term}</dt>
+            <dd className={component === 'metadata' ? undefined : 'iui-text is-muted'}>{term.definition}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
   )
 }
 
@@ -151,25 +194,34 @@ export function GlossaryView({ block, component }: { block: GlossaryBlock; compo
 export function ShortcutsView({ block, component }: { block: ShortcutsBlock; component: string }) {
   const copy = useCopy()
   if (component === 'table') {
-    const data = block.shortcuts.map((shortcut, index) => ({ id: index, keys: shortcut.keys, action: shortcut.action }))
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Table data={data} idKey="id" dividers="rows" density="compact"
-          columns={[
-            { key: 'keys', header: copy.keys, renderCell: (row: { keys: string }) => <Kbd keys={row.keys} /> },
-            { key: 'action', header: copy.action },
-          ]} />
-      </VStack>
+      <Section title={block.title}>
+        <div className="iui-table-wrap iui-flush">
+          <table className="iui-table" style={columns(2)}>
+            <thead>
+              <tr><th scope="col">{copy.keys}</th><th scope="col">{copy.action}</th></tr>
+            </thead>
+            <tbody>
+              {block.shortcuts.map(shortcut => (
+                <tr key={shortcut.keys}><td><Kbd keys={shortcut.keys} /></td><td>{shortcut.action}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List density="balanced">
-        {block.shortcuts.map(shortcut => <ListItem key={shortcut.keys} label={shortcut.action} endContent={<Kbd keys={shortcut.keys} />} />)}
-      </List>
-    </VStack>
+    <Section title={block.title}>
+      <ul className="iui-rows iui-flush">
+        {block.shortcuts.map(shortcut => (
+          <li key={shortcut.keys} className="iui-row">
+            <span className="iui-row-main iui-text">{shortcut.action}</span>
+            <span className="iui-row-trail"><Kbd keys={shortcut.keys} /></span>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -177,58 +229,65 @@ export function ShortcutsView({ block, component }: { block: ShortcutsBlock; com
 export function SourcesView({ block, component }: { block: SourcesBlock; component: string }) {
   if (component === 'citations') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        {block.sources.map((source, index) => (
-          <HStack key={source.url} gap={2} align="center">
-            <Citation source={{ title: source.title, url: source.url }} number={index + 1} variant="number" />
-            <Text>{source.title}</Text>
-            {source.note !== undefined && <Text type="supporting">· {source.note}</Text>}
-          </HStack>
-        ))}
-      </VStack>
+      <Section title={block.title}>
+        <ol className="iui-lines">
+          {block.sources.map((source, index) => (
+            <li key={source.url}>
+              <Citation source={{ title: source.title, url: source.url }} number={index + 1} variant="number" />
+              <span className="iui-text">{source.title}{source.note !== undefined && <span className="iui-text is-muted"> · {source.note}</span>}</span>
+            </li>
+          ))}
+        </ol>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List density="balanced" hasDividers>
+    <Section title={block.title}>
+      <ul className="iui-rows iui-flush">
         {block.sources.map(source => (
-          <ListItem key={source.url} label={source.title} description={source.note ?? new URL(source.url).hostname}
-            onClick={() => { openLink(source.url) }} />
+          <li key={source.url} className="iui-row is-stacked">
+            <button type="button" className="iui-link iui-text is-strong" onClick={() => { openLink(source.url) }}>{source.title}</button>
+            <span className="iui-note">{source.note ?? new URL(source.url).hostname}</span>
+          </li>
         ))}
-      </List>
-    </VStack>
+      </ul>
+    </Section>
   )
 }
 
-const DOT_VARIANT = { ok: 'success', warning: 'warning', error: 'error', pending: 'neutral', info: 'accent' } as const
-const BADGE_VARIANT = { ok: 'success', warning: 'warning', error: 'error', pending: 'neutral', info: 'info' } as const
+const STATE_TONE = { ok: 'success', warning: 'warning', error: 'danger', pending: 'neutral', info: 'info' } as const
 
-/** Status as dots or badges. */
+/** Status as dots or marks. */
 export function StatusView({ block, component }: { block: StatusBlock; component: string }) {
   const copy = useCopy()
-  return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      {block.items.map(item => component === 'dots'
-        ? (
-            <HStack key={item.label} gap={2} align="center">
-              <StatusDot variant={DOT_VARIANT[item.state]} label={copy.states[item.state]} isPulsing={item.state === 'pending'} />
-              <Text>{item.label}</Text>
-              {item.note !== undefined && <Text type="supporting">· {item.note}</Text>}
-            </HStack>
-          )
-        : (
-            <HStack key={item.label} gap={2} align="start">
-              <Badge variant={BADGE_VARIANT[item.state]} label={copy.states[item.state]} />
-              <VStack gap={0.5}>
-                <Text weight="medium">{item.label}</Text>
-                {item.note !== undefined && <Text type="supporting">{item.note}</Text>}
-              </VStack>
-            </HStack>
+  if (component === 'dots') {
+    return (
+      <Section title={block.title}>
+        <ul className="iui-lines">
+          {block.items.map(item => (
+            <li key={item.label}>
+              <span className={`iui-dot is-${STATE_TONE[item.state]}${item.state === 'pending' ? ' is-pulsing' : ''}`} role="img" aria-label={copy.states[item.state]} />
+              <span className="iui-text">{item.label}{item.note !== undefined && <span className="iui-text is-muted"> · {item.note}</span>}</span>
+            </li>
           ))}
-    </VStack>
+        </ul>
+      </Section>
+    )
+  }
+  return (
+    <Section title={block.title}>
+      <ul className="iui-rows iui-flush">
+        {block.items.map(item => (
+          <li key={item.label} className="iui-row">
+            <div className="iui-row-main">
+              <p className="iui-text is-strong">{item.label}</p>
+              {item.note !== undefined && <p className="iui-text is-muted">{item.note}</p>}
+            </div>
+            <span className="iui-row-trail"><Mark tone={STATE_TONE[item.state]}>{copy.states[item.state]}</Mark></span>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -271,63 +330,53 @@ export function TimerView({ block, component }: { block: TimerBlock; component: 
     setBanked(0)
   }
   return (
-    <Card padding={4}>
-      <VStack gap={3}>
-        <BlockTitle title={block.title} />
-        <Text weight="medium">{block.label}</Text>
-        {component === 'countdown'
-          ? (
-              <>
-                <Text type="display-2" hasTabularNumbers>{finished ? copy.timeUp : clock(total - elapsed)}</Text>
-                <ProgressBar label={block.label} isLabelHidden value={Math.min(elapsed, total)} max={total} />
-              </>
-            )
-          : startedAt === null
-            ? <Text type="display-2" hasTabularNumbers>{clock(elapsed)}</Text>
-            : <Timer startTime={startedAt - banked * 1000} format="elapsed" type="large" size="3xl" />}
-        <HStack gap={2}>
-          <Button label={startedAt === null ? (elapsed > 0 && !finished ? copy.resume : copy.start) : copy.pause} variant="primary"
-            isDisabled={finished} onClick={toggle} />
-          <Button label={copy.reset} variant="secondary" onClick={reset} />
-        </HStack>
-      </VStack>
-    </Card>
+    <Section title={block.title}>
+      <p className="iui-text is-strong">{block.label}</p>
+      <p className="iui-clock" role="timer">{finished ? copy.timeUp : clock(component === 'countdown' ? total - elapsed : elapsed)}</p>
+      {component === 'countdown' && <Meter label={block.label} value={Math.min(elapsed, total)} max={total} />}
+      <div className="iui-actions">
+        <Button label={startedAt === null ? (elapsed > 0 && !finished ? copy.resume : copy.start) : copy.pause} variant="primary"
+          isDisabled={finished} onClick={toggle} />
+        <Button label={copy.reset} variant="secondary" onClick={reset} />
+      </div>
+    </Section>
   )
 }
 
-/** People as a list or cards, each with an avatar. */
+/** People as a list or a grid, each with an avatar. */
 export function PeopleView({ block, component }: { block: PeopleBlock; component: string }) {
   if (component === 'cards') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Grid columns={{ minWidth: 200 }} gap={3}>
+      <Section title={block.title}>
+        <ul className="iui-cells iui-flush" style={columns(Math.min(block.people.length, 3))}>
           {block.people.map(person => (
-            <Card key={person.name} padding={3} variant="muted">
-              <HStack gap={2} align="start">
-                <Avatar name={person.name} size="md" />
-                <VStack gap={0.5}>
-                  <Text weight="semibold">{person.name}</Text>
-                  {person.role !== undefined && <Text type="supporting">{person.role}</Text>}
-                  {person.note !== undefined && <Text type="supporting">{person.note}</Text>}
-                </VStack>
-              </HStack>
-            </Card>
+            <li key={person.name} className="iui-cell is-person">
+              <span><Avatar name={person.name} size="md" /></span>
+              <div>
+                <p className="iui-text is-strong">{person.name}</p>
+                {person.role !== undefined && <p className="iui-text is-muted">{person.role}</p>}
+                {person.note !== undefined && <p className="iui-note">{person.note}</p>}
+              </div>
+            </li>
           ))}
-        </Grid>
-      </VStack>
+        </ul>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List density="balanced">
+    <Section title={block.title}>
+      <ul className="iui-rows iui-flush">
         {block.people.map(person => (
-          <ListItem key={person.name} label={person.name} startContent={<Avatar name={person.name} size="sm" />}
-            {...person.role === undefined && person.note === undefined ? {} : { description: [person.role, person.note].filter(Boolean).join(' · ') }} />
+          <li key={person.name} className="iui-row">
+            <span className="iui-row-lead"><Avatar name={person.name} size="sm" /></span>
+            <div className="iui-row-main">
+              <p className="iui-text is-strong">{person.name}</p>
+              {(person.role !== undefined || person.note !== undefined) && <p className="iui-note">{[person.role, person.note].filter(Boolean).join(' · ')}</p>}
+            </div>
+          </li>
         ))}
-      </List>
-    </VStack>
+      </ul>
+    </Section>
   )
 }
 
@@ -347,38 +396,43 @@ export function CalendarView({ block, component, selected, select }: {
   const byDay = (day: string) => block.events.filter(event => event.date === day)
   if (component === 'agenda') {
     return (
-      <VStack gap={3}>
-        <BlockTitle title={block.title} />
-        {days.map(day => (
-          <VStack key={day} gap={1}>
-            <Text weight="semibold" hasTabularNumbers>{day}</Text>
-            {byDay(day).map(event => (
-              <Text key={event.title}>• {event.title}{event.detail === undefined ? '' : ` — ${event.detail}`}</Text>
-            ))}
-          </VStack>
-        ))}
-      </VStack>
+      <Section title={block.title}>
+        <ol className="iui-rows iui-flush">
+          {days.map(day => (
+            <li key={day} className="iui-row">
+              <span className="iui-row-lead iui-note">{day}</span>
+              <ul className="iui-row-main iui-agenda">
+                {byDay(day).map(event => (
+                  <li key={event.title}>
+                    <span className="iui-text is-strong">{event.title}</span>
+                    {event.detail !== undefined && <span className="iui-text is-muted"> — {event.detail}</span>}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </Section>
     )
   }
   // The host validated every date as YYYY-MM-DD.
   const day = (selected !== undefined && days.includes(selected) ? selected : days[0]) as CalendarDay | undefined
   return (
-    <VStack gap={3}>
-      <BlockTitle title={block.title} />
-      <HStack gap={4} align="start" wrap="wrap">
+    <Section title={block.title}>
+      <div className="iui-calendar">
         <Calendar mode="single" value={day ?? null} {...day === undefined ? {} : { focusDate: day }}
           onChange={(next: string | null) => { if (next !== null) select(next) }}
           dateConstraints={[date => planned.has(localDay(date))]} />
-        <VStack gap={1}>
-          <Text weight="semibold" hasTabularNumbers>{day ?? copy.chooseDay}</Text>
+        <div className="iui-day">
+          <p className="iui-note">{day ?? copy.chooseDay}</p>
           {day === undefined ? null : byDay(day).map(event => (
-            <VStack key={event.title} gap={0.5}>
-              <Text>{event.title}</Text>
-              {event.detail !== undefined && <Text type="supporting">{event.detail}</Text>}
-            </VStack>
+            <div key={event.title}>
+              <p className="iui-text is-strong">{event.title}</p>
+              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+            </div>
           ))}
-        </VStack>
-      </HStack>
-    </VStack>
+        </div>
+      </div>
+    </Section>
   )
 }

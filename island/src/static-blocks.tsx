@@ -1,68 +1,77 @@
 /** Read-only blocks: summary, notice, quote, tags, and code. */
 
-import { Badge, Banner, Blockquote, Card, CodeBlock, HStack, Text, Token, VStack } from '@astryxdesign/core'
+import { CodeBlock } from '@astryxdesign/core'
 import type { CodeBlockSpec, NoticeBlock, QuoteBlock, SummaryBlock, TagsBlock } from '../../src/catalog/spec.ts'
-import { BlockTitle, TONE_STATUS } from './shared.tsx'
+import { Icon, Mark, Section } from './shared.tsx'
 
-/** Summary as a callout or a plain card. */
+/** Summary as an emphasized callout or plain text, with its highlights listed below. */
 export function SummaryView({ block, component }: { block: SummaryBlock; component: string }) {
-  const points = (block.highlights ?? []).map(point => <Text key={point} type="supporting">• {point}</Text>)
-  if (component === 'callout') {
+  const points = block.highlights ?? []
+  return (
+    <Section title={block.title}>
+      <p className={component === 'callout' ? 'iui-text is-lead' : 'iui-text'}>{block.text}</p>
+      {points.length > 0 && <ul className="iui-points">{points.map(point => <li key={point}>{point}</li>)}</ul>}
+    </Section>
+  )
+}
+
+const NOTICE_ICON = { info: 'info', success: 'check', warning: 'alert', danger: 'cross', neutral: 'info' } as const
+
+/** Notice as a band across the card or an inline status line. */
+export function NoticeView({ block, component }: { block: NoticeBlock; component: string }) {
+  if (component === 'banner') {
     return (
-      <Banner status="info" title={block.title ?? block.text} {...block.title === undefined ? {} : { description: block.text }}>
-        {points.length > 0 && <VStack gap={1}>{points}</VStack>}
-      </Banner>
+      <Section isBand>
+        <div className={`iui-banner is-${block.tone}`}>
+          <Icon name={NOTICE_ICON[block.tone]} />
+          <div>
+            <p className="iui-text is-strong">{block.title ?? block.text}</p>
+            {block.title !== undefined && <p className="iui-text is-muted">{block.text}</p>}
+          </div>
+        </div>
+      </Section>
     )
   }
   return (
-    <Card padding={4}>
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Text>{block.text}</Text>
-        {points}
-      </VStack>
-    </Card>
+    <Section>
+      <p className="iui-text"><Mark tone={block.tone}>{block.title ?? block.tone}</Mark> {block.text}</p>
+    </Section>
   )
 }
 
-/** Notice as a banner or an inline status line. */
-export function NoticeView({ block, component }: { block: NoticeBlock; component: string }) {
-  const status = TONE_STATUS[block.tone]
-  if (component === 'banner') {
-    return <Banner status={status} title={block.title ?? block.text} {...block.title === undefined ? {} : { description: block.text }} />
-  }
-  return (
-    <HStack gap={2} align="center">
-      <Badge variant={status} label={block.title ?? block.tone} />
-      <Text>{block.text}</Text>
-    </HStack>
-  )
-}
-
-/** Quotation as an indented blockquote or its own card. */
+/** Quotation as an indented blockquote or on its own band. */
 export function QuoteView({ block, component }: { block: QuoteBlock; component: string }) {
-  const quote = <Blockquote {...block.source === undefined ? {} : { cite: block.source }}>{block.text}</Blockquote>
-  return component === 'card' ? <Card padding={4} variant="muted">{quote}</Card> : quote
+  return (
+    <Section isBand={component === 'card'}>
+      <figure className={component === 'card' ? 'iui-quote is-main' : 'iui-quote'}>
+        <blockquote>{block.text}</blockquote>
+        {block.source !== undefined && <figcaption>{block.source}</figcaption>}
+      </figure>
+    </Section>
+  )
 }
 
-/** Tags as neutral tokens or tone badges. */
+/** Tags as neutral tokens or tone marks. */
 export function TagsView({ block, component }: { block: TagsBlock; component: string }) {
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <HStack gap={2} wrap="wrap">
-        {block.tags.map(tag => component === 'badges'
-          ? <Badge key={tag.label} variant={TONE_STATUS[tag.tone ?? 'neutral']} label={tag.label} />
-          : <Token key={tag.label} label={tag.label} size="sm" />)}
-      </HStack>
-    </VStack>
+    <Section title={block.title}>
+      <ul className="iui-tags">
+        {block.tags.map(tag => (
+          <li key={tag.label} className="iui-tag">
+            {component === 'badges' ? <Mark tone={tag.tone ?? 'neutral'}>{tag.label}</Mark> : tag.label}
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
 /** Code shown as text, with line numbers when chosen; it is never executed. */
 export function CodeView({ block, component }: { block: CodeBlockSpec; component: string }) {
   return (
-    <CodeBlock code={block.code} language={block.language} hasLanguageLabel hasCopyButton={false}
-      hasLineNumbers={component === 'numbered'} {...block.title === undefined ? {} : { title: block.title }} maxHeight={480} />
+    <Section title={block.title}>
+      <CodeBlock className="iui-code" code={block.code} language={block.language} hasLanguageLabel hasCopyButton={false}
+        hasLineNumbers={component === 'numbered'} maxHeight={480} />
+    </Section>
   )
 }

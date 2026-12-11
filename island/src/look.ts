@@ -18,6 +18,7 @@ const CARD: TokenValue = [WHITE, 'rgb(35,35,36)']
  */
 export function themeFor(frame: FrameTheme | undefined) {
   const accent: [string, string] = frame?.accent === undefined ? ['rgb(65,118,230)', 'rgb(86,134,254)'] : [frame.accent, frame.accent]
+  const accentBehindText = frame?.accent === undefined ? 'light-dark(rgb(58,106,207), rgb(69,107,203))' : frame.accent
   return defineTheme({
     name: 'dsh',
     tokens: {
@@ -65,6 +66,9 @@ export function themeFor(frame: FrameTheme | undefined) {
       },
       calendar: {
         base: { padding: '0' },
+      },
+      'calendar-day': {
+        'selected:selected': { '--color-accent': accentBehindText },
       },
     },
   })

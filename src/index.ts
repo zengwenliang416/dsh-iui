@@ -1,16 +1,17 @@
 /**
  * dsh-iui, host half: the `render_ui` and `ui_reference` tools and the short
  * section telling the model when a card helps. `render_ui` validates the
- * content, places each block with Jev or the rules, and records the placements
- * in its result so replay and the browser half never decide again.
+ * content, places each block with Jev or the rules, renders each block once to
+ * report any the reader will not see, and records the placements in its result
+ * so replay and the browser half never decide again.
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolGuidance } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { RENDER_UI_PARAMETERS } from './catalog/schema.ts'
-import { BLOCK_TYPES } from './catalog/spec.ts'
+import { BLOCK_TYPES, type UnshownBlock } from './catalog/spec.ts'
 import { asValidSpec, validateSpec } from './catalog/validate.ts'
 import { decide, type DecideOptions } from './decide/decide.ts'
 import { blockReference, IUI_SECTION } from './prompt.ts'
@@ -47,8 +48,8 @@ export const Config: z<Config> = z.object({
   }).default({}),
 })
 
-/** Section order: after the tool sections, before the SDK and deliverable sections. */
-const SECTION_ORDER = 2950
+/** The section that tells the model when a card helps, shown while the viewing scope can call `render_ui`. */
+const GUIDANCE = { section: 'dsh-iui', order: 'TOOL_COMPUTER_USE', text: IUI_SECTION } as const satisfies ToolGuidance
 
 /**
  * Resolve decider options from configuration and the environment.
@@ -76,6 +77,27 @@ const PLACEMENT_SCHEMA = {
   },
 } as const
 
+const UNSHOWN_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    index: { type: 'integer', required: true },
+    reason: { type: 'string', required: true },
+  },
+} as const
+
+/**
+ * What the model reads after a card is shown, including the blocks the reader sees as an error line.
+ * @param value - The result value of `render_ui`.
+ * @returns The tool result text.
+ */
+function shownText(value: { readonly placements: readonly { readonly component: string }[]; readonly unshown?: readonly UnshownBlock[] }): string {
+  const unshown = value.unshown === undefined
+    ? ''
+    : ` These blocks could not be shown, and the reader sees an error line in their place: ${value.unshown.map(block => `blocks[${String(block.index)}]: ${block.reason}`).join('; ')}.`
+  return `The card is shown under your reply. Blocks appear as: ${value.placements.map(placement => placement.component).join(', ')}.${unshown} Describe what the card shows, not a layout it does not use.`
+}
+
 /**
  * Build the `render_ui` tool.
  * @param options - Resolved decider options.
@@ -87,20 +109,28 @@ export function renderUiTool(options: DecideOptions) {
     description: 'Show content blocks as an interactive card under your reply. Reader interactions stay in the card. Returns the problems to fix when the card cannot be shown.',
     parameters: RENDER_UI_PARAMETERS,
     environment: 'independent',
+    guidance: GUIDANCE,
     output: {
       schema: {
         type: 'object',
         additionalProperties: false,
-        properties: { placements: { type: 'array', required: true, items: PLACEMENT_SCHEMA } },
+        properties: {
+          placements: { type: 'array', required: true, items: PLACEMENT_SCHEMA },
+          unshown: { type: 'array', items: UNSHOWN_SCHEMA },
+        },
       },
-      render: (_args, value) => [{ type: 'text', text: `The card is shown under your reply. Blocks appear as: ${value.placements.map(placement => placement.component).join(', ')}. Describe what the card shows, not a layout it does not use.` }],
+      render: (_args, value) => [{ type: 'text', text: shownText(value) }],
       // The browser half reads this as a ResolvedCard; it is replayed from the log.
       presentationMeta: (args, value) => ({ spec: args, placements: value.placements }),
     },
     async execute(args, exec) {
       const problems = validateSpec(args)
       if (problems.length > 0) throw new Error(`The card was not shown. Fix these problems and call render_ui again:\n- ${problems.join('\n- ')}`)
-      return { placements: await decide(asValidSpec(args), options, exec.signal) }
+      const spec = asValidSpec(args)
+      const placements = await decide(spec, options, exec.signal)
+      const { findUnshownBlocks } = await import('../island/dist/render-check.mjs')
+      const unshown = findUnshownBlocks({ spec, placements })
+      return { placements, ...unshown.length === 0 ? {} : { unshown } }
     },
   })
 }
@@ -126,7 +156,9 @@ export const uiReferenceTool = defineTool({
 })
 
 /**
- * Register both tools and the section.
+ * Register both tools; `render_ui` brings its section through `guidance`.
+ * DSH tool registries before 0.2.3-alpha.3 ignore `guidance` and lack `include`, which shipped with it,
+ * so on those hosts the section is registered directly and shown whatever tools a scope can call.
  * @param ctx - Context with the tool registry and system prompt.
  * @param config - Validated configuration.
  */
@@ -134,5 +166,7 @@ export function apply(ctx: Context, config: Config): void {
   const options = resolveDecideOptions(config, process.env)
   ctx.effect(() => ctx.tools.register(renderUiTool(options)), 'dsh-iui: render_ui')
   ctx.effect(() => ctx.tools.register(uiReferenceTool), 'dsh-iui: ui_reference')
-  ctx.effect(() => ctx.systemPrompt.section({ name: 'dsh-iui', order: SECTION_ORDER, interpolate: false, text: IUI_SECTION }), 'dsh-iui: section')
+  if (!('include' in ctx.tools)) {
+    ctx.effect(() => ctx.systemPrompt.section({ name: GUIDANCE.section, order: ctx.systemPrompt.getSectionOrder(GUIDANCE.order), interpolate: false, text: GUIDANCE.text }), 'dsh-iui: section')
+  }
 }

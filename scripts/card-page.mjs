@@ -1,30 +1,43 @@
-// A standalone page that renders one decided card in the real sandboxed renderer, for screenshots outside DSH.
-import { readFileSync } from 'node:fs'
+// Pages that show decided cards through the production card frame, src/client/CardFrame.tsx, for tests and screenshots.
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-
-const js = readFileSync(new URL('../island/dist/island.js', import.meta.url), 'utf8').replaceAll('</script', '<\\/script')
-const css = readFileSync(new URL('../island/dist/island.css', import.meta.url), 'utf8').replaceAll('</style', '<\\/style')
-const srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style><style>html,body{margin:0;background:transparent}</style></head><body><div id="root"></div><script>${js}</script></body></html>`
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'tsdown'
 
 /**
- * HTML of a page holding one card frame; the page title becomes `h<height>` once the card reports its height.
- * @param card - `{ spec, placements }` as stored in the render_ui result.
+ * Bundle scripts/card-host.tsx with the shell-side React, so a page runs the same frame, CSP, and height cap as Chat.
+ * @returns The host script.
+ */
+export async function cardHostScript() {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-iui-card-host-'))
+  try {
+    await build({
+      config: false, entry: { host: fileURLToPath(new URL('card-host.tsx', import.meta.url)) }, outDir: dir, format: 'iife', platform: 'browser',
+      dts: false, deps: { alwaysBundle: [/./] }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warn',
+    })
+    return await readFile(join(dir, 'host.iife.js'), 'utf8')
+  } finally {
+    await rm(dir, { recursive: true })
+  }
+}
+
+/**
+ * HTML of a page holding one card frame per card, stacked like replies in Chat.
+ * @param hostScript - Script from {@link cardHostScript}.
+ * @param cards - `{ spec, placements }` values as stored in render_ui results.
  * @param mode - `light` or `dark`.
  * @returns The page HTML.
  */
-export function cardPage(card, mode) {
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:${mode === 'dark' ? '#111' : '#fff'}">
-<iframe id="card" sandbox="allow-scripts" style="width:760px;border:0;display:block"></iframe>
-<script>
-const frame = document.getElementById('card')
-frame.srcdoc = ${JSON.stringify(srcdoc).replaceAll('</', '<\\/')}
-const card = ${JSON.stringify(card).replaceAll('</', '<\\/')}
-window.addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow) return
-  if (event.data.kind === 'dsh-iui:ready') frame.contentWindow.postMessage({ kind: 'dsh-iui:render', card, state: { selections: {}, values: {}, checks: {} }, theme: { mode: '${mode}' }, language: 'zh-CN' }, '*')
-  if (event.data.kind === 'dsh-iui:height') { frame.style.height = event.data.height + 'px'; document.title = 'h' + event.data.height }
-})
-</script></body></html>`
+export function cardPage(hostScript, cards, mode) {
+  return [
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body data-mode="${mode}" style="margin:0;padding:24px;background:${mode === 'dark' ? '#111' : '#fff'}">`,
+    '<div id="host" style="width:760px;display:grid;gap:12px"></div>',
+    `<script type="application/json" id="cards">${JSON.stringify(cards).replaceAll('<', '\\u003c')}</script>`,
+    `<script>${hostScript.replaceAll('</script', '<\\/script')}</script>`,
+    '</body></html>',
+  ].join('')
 }
 
 /**

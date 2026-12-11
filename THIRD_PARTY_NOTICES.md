@@ -1,6 +1,6 @@
 # Third-party notices
 
-The card renderer in `lib/client.js` bundles the following packages.
+The card renderer in `lib/client.js` and the render check that `render_ui` loads from `lib/` bundle the following packages.
 
 ## @astryxdesign/charts@0.7.12-canary.7cc9340 (MIT)
 

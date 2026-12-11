@@ -1,32 +1,22 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
-import { build } from 'tsdown'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { cardHostScript, cardPage } from '../scripts/card-page.mjs'
 
 declare global {
   interface Window { opened: string[] }
 }
 
-let dir: string
 let hostScript: string
 let browser: Browser
 let page: Page
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'dsh-iui-card-frame-'))
-  await build({
-    config: false, entry: { host: 'tests/fixtures/card-host.tsx' }, outDir: dir, format: 'iife', platform: 'browser', dts: false,
-    deps: { alwaysBundle: [/./] }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'warn',
-  })
-  hostScript = await readFile(join(dir, 'host.iife.js'), 'utf8')
+  hostScript = await cardHostScript()
   browser = await chromium.launch()
 }, 30_000)
 
 afterAll(async () => {
   await browser.close()
-  await rm(dir, { recursive: true })
 }, 30_000)
 
 afterEach(async () => {
@@ -40,13 +30,14 @@ function card(blocks: readonly object[], components: readonly string[]) {
 async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }) {
   page = await browser.newPage({ viewport })
   page.setDefaultTimeout(5_000)
-  await page.setContent([
-    '<!doctype html><html lang="en"><body><div id="host"></div>',
-    `<script type="application/json" id="card">${JSON.stringify(shown).replaceAll('<', '\\u003c')}</script>`,
-    '<script>window.opened = []; window.open = (url) => { window.opened.push(String(url)); return null }</script>',
-    `<script>${hostScript.replaceAll('</script', '<\\/script')}</script>`,
-    '</body></html>',
-  ].join(''))
+  await page.setContent(cardPage(hostScript, [shown], 'light'))
+  await page.evaluate(() => {
+    window.opened = []
+    window.open = (url) => {
+      window.opened.push(String(url))
+      return null
+    }
+  })
   return page.frameLocator('iframe')
 }
 
@@ -60,6 +51,27 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await frame.getByText('After the comparison.').waitFor()
     await frame.getByText('Before the comparison.').waitFor()
     await frame.getByText('This block could not be shown').waitFor()
+  })
+
+  it('keeps item names in a comparison table whose attribute keys are name and id', async () => {
+    const frame = await show(card([{
+      type: 'comparison',
+      attributes: [{ key: 'name', label: 'Model' }, { key: 'id', label: 'Code' }, { key: 'price', label: 'Price' }],
+      items: [{ name: 'Alpha', values: { name: 'VALUE-A', id: 'X', price: 1 } }, { name: 'Beta', values: { name: 'VALUE-B', id: 'Y', price: 2 } }],
+    }], ['table']))
+    const rows = frame.locator('tbody tr')
+    await expect.poll(() => rows.allInnerTexts()).toEqual(['Alpha\tVALUE-A\tX\t1', 'Beta\tVALUE-B\tY\t2'])
+  })
+
+  it('refuses to run an inline event handler inside the card', async () => {
+    const frame = await show(card([{ type: 'summary', text: 'A card.' }], ['callout']))
+    await frame.getByText('A card.').waitFor()
+    const outcome = await frame.locator('#root').evaluate(root => new Promise<string>((settle) => {
+      document.addEventListener('securitypolicyviolation', (event) => { settle(`blocked by ${event.effectiveDirective}`) })
+      Object.assign(window, { handlerRan: () => { settle('ran') } })
+      root.insertAdjacentHTML('beforeend', '<img src="data:," onerror="handlerRan()">')
+    }))
+    expect(outcome).toBe('blocked by script-src-attr')
   })
 
   it('opens one tab per click on a Markdown link', async () => {
@@ -93,13 +105,23 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     }, { timeout: 10_000 }).toBe(true)
   })
 
+  for (const [label, last, component] of [
+    ['an accordion', { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90' }, { title: 'Read block 58' }] }, 'accordion'],
+    ['a carousel', { type: 'gallery', items: [{ title: 'Layered', text: 'Separates concerns.' }, { title: 'Event-driven', text: 'Reacts to events.' }] }, 'carousel'],
+  ] as const) {
+    it(`sizes the frame to everything laid out when the card ends with ${label}`, async () => {
+      const frame = await show(card([{ type: 'summary', text: 'Before the last block.' }, last], ['callout', component]))
+      await expect.poll(() => frame.locator('#root').evaluate(root => root.childElementCount > 0 && innerHeight >= root.scrollHeight)).toBe(true)
+    })
+  }
+
   it('scrolls the conversation, not the card, on a wheel over a card that fits the frame', async () => {
     const frame = await show(card([
       { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90', detail: 'Its first entry points to 58.' }] },
     ], ['accordion']))
     await page.evaluate(() => { document.body.style.paddingBottom = '3000px' })
     const root = frame.locator('#root')
-    await expect.poll(() => root.evaluate(element => innerHeight === Math.ceil(element.getBoundingClientRect().height))).toBe(true)
+    await expect.poll(() => root.evaluate(element => innerHeight === Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight))).toBe(true)
     await page.locator('iframe').hover()
     await page.mouse.wheel(0, 100)
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)

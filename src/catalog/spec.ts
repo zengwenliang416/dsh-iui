@@ -505,6 +505,17 @@ export interface ResolvedCard {
   readonly placements: readonly Placement[]
 }
 
+/** A block whose placed component throws while rendering; the reader sees an error line in its place. */
+export interface UnshownBlock {
+  /** Position in `spec.blocks`. */
+  readonly index: number
+  /** The renderer's error message. */
+  readonly reason: string
+}
+
+/** Render every block of a card with no reader state and report the ones that throw. */
+export type FindUnshownBlocks = (card: ResolvedCard) => UnshownBlock[]
+
 /**
  * Candidate component ids of a block type, in declaration order.
  * @param type - Block type.

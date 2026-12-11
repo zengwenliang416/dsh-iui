@@ -9,14 +9,17 @@ import { BlockTitle, formatValue } from './shared.tsx'
 /** Comparison as a table or one card per item. */
 export function ComparisonView({ block, component }: { block: ComparisonBlock; component: string }) {
   if (component === 'table') {
-    const data = block.items.map((item, index) => ({ id: index, name: item.name, ...item.values }))
+    const column = (index: number) => `attribute-${String(index)}`
+    const data = block.items.map((item, index) => ({
+      id: index, name: item.name, ...Object.fromEntries(block.attributes.map((attribute, at) => [column(at), item.values[attribute.key]])),
+    }))
     const columns = [
       { key: 'name', header: '' },
-      ...block.attributes.map(attribute => ({
-        key: attribute.key,
+      ...block.attributes.map((attribute, at) => ({
+        key: column(at),
         header: attribute.unit === undefined ? attribute.label : `${attribute.label} (${attribute.unit})`,
         renderCell: (row: Record<string, unknown>) => {
-          const value = row[attribute.key]
+          const value = row[column(at)]
           return typeof value === 'string' || typeof value === 'number' ? formatValue(value) : ''
         },
       })),

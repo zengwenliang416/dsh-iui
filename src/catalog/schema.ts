@@ -67,7 +67,7 @@ export const BLOCK_FIELDS = {
       label: required(text('Visible result name')),
       formula: required(text('Arithmetic over input keys: + - * / %, parentheses, comparisons, ternaries, Math.min/max/round/floor/ceil/abs')),
       unit: text('Unit shown with the result'),
-      decimals: { type: 'integer', description: 'Digits after the decimal point; default 0' },
+      decimals: { type: 'integer', description: 'Digits after the decimal point, 0 to 10; default 0' },
     }), 'One to six results')),
   },
   steps: {

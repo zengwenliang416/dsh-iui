@@ -6,91 +6,15 @@
 
 import '@astryxdesign/core/reset.css'
 import '@astryxdesign/core/astryx.css'
-import { Component, StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Banner, Heading, VStack } from '@astryxdesign/core'
-import { Theme, defineTheme } from '@astryxdesign/core/theme'
-import { InternationalizationProvider } from '@astryxdesign/core/i18n'
-import zhCN from '@astryxdesign/core/locales/zh-CN.generated.js'
-import { MAX_FRAME_HEIGHT, type CardState, type FrameMessage, type FrameTheme, type RenderMessage } from '../../src/catalog/protocol.ts'
-import type { Block } from '../../src/catalog/spec.ts'
-import { ChartView, ComparisonView, MetricsView } from './data-blocks.tsx'
-import { CalculatorView, ChecklistView, ChoiceView, FaqView, SectionsView, StepsView } from './interactive-blocks.tsx'
-import {
-  CalendarView, GalleryView, GlossaryView, PeopleView, ShortcutsView, SourcesView, StatusView, TextView, TimelineView, TimerView, TreeView,
-} from './more-blocks.tsx'
-import { copyFor, CopyContext, openLink, useCopy } from './shared.tsx'
-import { CodeView, NoticeView, QuoteView, SummaryView, TagsView } from './static-blocks.tsx'
+import { Heading, VStack } from '@astryxdesign/core'
+import { MAX_FRAME_HEIGHT, type CardState, type FrameMessage, type RenderMessage } from '../../src/catalog/protocol.ts'
+import { BlockBoundary, BlockView, CardScope, themeFor } from './block-view.tsx'
+import { copyFor, openLink } from './shared.tsx'
 
 function post(message: FrameMessage): void {
   window.parent.postMessage(message, '*')
-}
-
-function BlockView({ block, component, index, state, update }: {
-  block: Block; component: string; index: number; state: CardState; update: (state: CardState) => void
-}): ReactNode {
-  const key = String(index)
-  const select = (value: string) => { update({ ...state, selections: { ...state.selections, [key]: value } }) }
-  switch (block.type) {
-    case 'summary': return <SummaryView block={block} component={component} />
-    case 'notice': return <NoticeView block={block} component={component} />
-    case 'quote': return <QuoteView block={block} component={component} />
-    case 'tags': return <TagsView block={block} component={component} />
-    case 'code': return <CodeView block={block} component={component} />
-    case 'comparison': return <ComparisonView block={block} component={component} />
-    case 'metrics': return <MetricsView block={block} component={component} />
-    case 'chart': return <ChartView block={block} component={component} />
-    case 'faq': return <FaqView block={block} component={component} />
-    case 'text': return <TextView block={block} component={component} />
-    case 'timeline': return <TimelineView block={block} component={component} />
-    case 'tree': return <TreeView block={block} component={component} />
-    case 'gallery': return <GalleryView block={block} component={component} />
-    case 'glossary': return <GlossaryView block={block} component={component} />
-    case 'shortcuts': return <ShortcutsView block={block} component={component} />
-    case 'sources': return <SourcesView block={block} component={component} />
-    case 'status': return <StatusView block={block} component={component} />
-    case 'timer': return <TimerView block={block} component={component} />
-    case 'people': return <PeopleView block={block} component={component} />
-    case 'calendar': return <CalendarView block={block} component={component} selected={state.selections[key]} select={select} />
-    case 'choice': return <ChoiceView block={block} component={component} selected={state.selections[key]} select={select} />
-    case 'sections': return <SectionsView block={block} component={component} selected={state.selections[key]} select={select} />
-    case 'steps': {
-      const saved = Number(state.selections[key])
-      const active = Number.isInteger(saved) && saved >= 0 && saved < block.steps.length ? saved : block.current ?? 0
-      return <StepsView block={block} component={component} active={active} activate={(next) => { select(String(next)) }} />
-    }
-    case 'checklist':
-      return (
-        <ChecklistView block={block} component={component} checked={state.checks[key] ?? []}
-          change={(ids) => { update({ ...state, checks: { ...state.checks, [key]: ids } }) }} />
-      )
-    case 'calculator':
-      return (
-        <CalculatorView block={block} component={component} values={state.values[key] ?? {}}
-          change={(input, value) => { update({ ...state, values: { ...state.values, [key]: { ...state.values[key], [input]: value } } }) }} />
-      )
-  }
-}
-
-function BlockFailed(): ReactNode {
-  return <Banner status="error" title={useCopy().blockFailed} />
-}
-
-class BlockBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  override render() {
-    return this.state.failed ? <BlockFailed /> : this.props.children
-  }
-}
-
-function themeFor(frame: FrameTheme | undefined) {
-  const accent = frame?.accent
-  return defineTheme({ name: 'dsh', tokens: accent === undefined ? {} : { '--color-accent': [accent, accent] } })
 }
 
 function App() {
@@ -112,11 +36,12 @@ function App() {
   }, [])
   useEffect(() => {
     // Measure the content, not the document: the document's scrollHeight never drops below the frame's
-    // current height, so a card that grew once would keep its height after it shrinks.
+    // current height, so a card that grew once would keep its height after it shrinks. The content's scrollHeight
+    // also covers what its last block lays out below the content box, such as an accordion trigger or a carousel scroller.
     const content = document.getElementById('root')
     if (content === null) return
     const report = () => {
-      const height = Math.ceil(content.getBoundingClientRect().height)
+      const height = Math.max(Math.ceil(content.getBoundingClientRect().height), content.scrollHeight)
       document.documentElement.style.overflowY = height > MAX_FRAME_HEIGHT ? 'auto' : 'hidden'
       post({ kind: 'dsh-iui:height', height })
     }
@@ -134,20 +59,16 @@ function App() {
   }
   const { card } = message
   return (
-    <CopyContext.Provider value={copy}>
-      <InternationalizationProvider {...copy.locale === 'zh-CN' ? { locale: 'zh-CN', messages: { 'zh-CN': zhCN } } : { locale: 'en' }}>
-        <Theme theme={theme} mode={message.theme.mode}>
-          <VStack gap={4}>
-            {card.spec.title !== undefined && <Heading level={2}>{card.spec.title}</Heading>}
-            {card.spec.blocks.map((block, index) => (
-              <BlockBoundary key={index}>
-                <BlockView block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
-              </BlockBoundary>
-            ))}
-          </VStack>
-        </Theme>
-      </InternationalizationProvider>
-    </CopyContext.Provider>
+    <CardScope copy={copy} theme={theme} mode={message.theme.mode}>
+      <VStack gap={4}>
+        {card.spec.title !== undefined && <Heading level={2}>{card.spec.title}</Heading>}
+        {card.spec.blocks.map((block, index) => (
+          <BlockBoundary key={index}>
+            <BlockView block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
+          </BlockBoundary>
+        ))}
+      </VStack>
+    </CardScope>
   )
 }
 

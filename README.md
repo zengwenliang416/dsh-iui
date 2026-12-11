@@ -6,10 +6,10 @@
 
 ## 工作方式
 
-1. **模型给出语义内容。** 模型调用 `render_ui`，给出 summary、comparison、calculator、calendar 等内容块，只描述内容，不描述布局。字段说明由 `ui_reference` 工具按需提供，所以常驻系统提示只有几句话。
-2. **宿主校验。** 插件按字段 schema 和跨字段规则校验每个内容块，例如对比项要覆盖全部属性、公式只能引用输入项、日期必须是真实存在的日期。不通过时，带路径的错误信息返回给模型，由模型修正后重试。
+1. **模型给出语义内容。** 模型调用 `render_ui`，给出 summary、comparison、calculator、calendar 等内容块，只描述内容，不描述布局。字段说明由 `ui_reference` 工具按需提供，所以系统提示只有几句话，而且只在当前 agent 能调用 `render_ui` 时出现。
+2. **宿主校验。** 插件按字段 schema 和跨字段规则校验每个内容块，例如对比项要覆盖全部属性、公式只能引用输入项、日期必须是真实存在的日期；整张卡片序列化成 JSON 后最多 32768 个字符。不通过时，带路径的错误信息返回给模型，由模型修正后重试。
 3. **决定组件。** 每个内容块都有若干候选组件，例如 chart 可以是 bar、line、area 或 scatter。配置了 Jev 时由 Jev 选择；Jev 不可用或置信度不足时，由规则选择。
-4. **在沙箱中渲染。** 卡片在 `sandbox="allow-scripts"` 的 iframe 中用 React 19 和 [Astryx](https://github.com/meta/astryx) 渲染，iframe 的 CSP 禁止一切网络请求。点击链接时由外层页面在新标签页打开，只允许 http/https 地址。卡片上的交互状态（选项、输入值、勾选、日期）按会话保存在浏览器本地。
+4. **在沙箱中渲染。** 宿主先在 Node 里用同一套组件把每个内容块渲染一遍；某个块渲染出错时，其余块照常显示，出错的块显示一行错误，工具结果会告诉模型是哪个块、为什么。卡片在 `sandbox="allow-scripts"` 的 iframe 中用 React 19 和 [Astryx](https://github.com/meta/astryx) 渲染，iframe 的 CSP 禁止一切网络请求，脚本只允许运行哈希匹配的渲染器本身，内联事件处理器不会执行。点击链接时由外层页面在新标签页打开，只允许 http/https 地址。卡片上的交互状态（选项、输入值、勾选、日期）按会话保存在浏览器本地。
 
 ## 内容块
 
@@ -42,6 +42,747 @@
 | timer | countdown、stopwatch |
 | people | list、cards |
 | calendar | calendar、agenda |
+
+## 内容块示例
+
+每节一类内容块：什么时候用它，以及模型显示它的 `render_ui` 调用。本节由 `pnpm run showcase` 按 `src/prompt.ts` 里的示例重新生成。
+
+<!-- showcase:start -->
+
+### summary
+
+卡片开头的一句结论，配几条支撑要点。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "summary",
+      "text": "Two 20-minute sessions suit a schedule with few but longer free slots.",
+      "highlights": [
+        "Same 40 minutes per week",
+        "Fewer context switches"
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### notice
+
+读者不能漏看的风险、注意事项或已验证的结果。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "notice",
+      "tone": "warning",
+      "text": "These estimates assume every session starts on time."
+    }
+  ]
+}
+```
+
+</details>
+
+### comparison
+
+在同一组属性上比较几个选项，比如套餐、方案或型号。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "comparison",
+      "title": "Weekly plans",
+      "attributes": [
+        {
+          "key": "sessions",
+          "label": "Sessions"
+        },
+        {
+          "key": "length",
+          "label": "Each session",
+          "unit": "min"
+        }
+      ],
+      "items": [
+        {
+          "name": "Short",
+          "values": {
+            "sessions": 4,
+            "length": 10
+          }
+        },
+        {
+          "name": "Long",
+          "values": {
+            "sessions": 2,
+            "length": 20
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### choice
+
+在几个互斥的选项里挑一个，每个选项附带解释；设置正确答案后就是一道测验。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "choice",
+      "prompt": "Which index level holds logical block 261?",
+      "correct": "single",
+      "options": [
+        {
+          "id": "direct",
+          "label": "Direct",
+          "detail": "Direct entries cover blocks 0 to 4 only."
+        },
+        {
+          "id": "single",
+          "label": "Single indirect",
+          "detail": "Correct: 5 + 256 = 261 starts the second single-indirect block."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### calculator
+
+用户给了数字，读者想调整输入并实时看到结果。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "calculator",
+      "inputs": [
+        {
+          "key": "total",
+          "label": "Weekly total",
+          "min": 60,
+          "max": 180,
+          "step": 10,
+          "value": 120,
+          "unit": "min"
+        },
+        {
+          "key": "sessions",
+          "label": "Sessions",
+          "kind": "options",
+          "value": 2,
+          "options": [
+            {
+              "label": "Two",
+              "value": 2
+            },
+            {
+              "label": "Three",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "label": "Each session",
+          "formula": "total / sessions",
+          "unit": "min",
+          "decimals": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### steps
+
+有先后顺序的操作步骤。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "steps",
+      "steps": [
+        {
+          "title": "Read the inode",
+          "detail": "Find iaddr[5] = 90."
+        },
+        {
+          "title": "Read block 90",
+          "detail": "Its first entry points to 58."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### metrics
+
+读者一眼就要看到的几个关键数字或进度。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "metrics",
+      "metrics": [
+        {
+          "label": "Weekly total",
+          "value": 120,
+          "unit": "min"
+        },
+        {
+          "label": "Completed",
+          "value": 80,
+          "max": 120,
+          "unit": "min"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### checklist
+
+读者要逐项完成或核对的事项，勾选只留在卡片里。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "checklist",
+      "items": [
+        {
+          "id": "units",
+          "label": "Check units"
+        },
+        {
+          "id": "total",
+          "label": "Recompute the total",
+          "detail": "Multiply sessions by length."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### faq
+
+读者接下来可能会问的问题和各自独立的回答。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "faq",
+      "items": [
+        {
+          "question": "Can I mix both plans?",
+          "answer": "Yes, as long as the weekly total stays at 120 minutes."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### sections
+
+同一主题的几种讲法，比如简版和详版，读者一次看一种。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "sections",
+      "sections": [
+        {
+          "id": "short",
+          "label": "Short",
+          "text": "Two sessions of 60 minutes."
+        },
+        {
+          "id": "detail",
+          "label": "Detailed",
+          "text": "Each session warms up for 10 minutes, then practises for 50."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### chart
+
+对话里或可靠来源中的一组数字，用来看趋势或对比。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "chart",
+      "title": "Minutes per session",
+      "x": {
+        "key": "total",
+        "label": "Weekly total"
+      },
+      "unit": "min",
+      "series": [
+        {
+          "key": "two",
+          "label": "Two sessions"
+        },
+        {
+          "key": "three",
+          "label": "Three sessions"
+        }
+      ],
+      "data": [
+        {
+          "total": 60,
+          "two": 30,
+          "three": 20
+        },
+        {
+          "total": 120,
+          "two": 60,
+          "three": 40
+        },
+        {
+          "total": 180,
+          "two": 90,
+          "three": 60
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### code
+
+读者要复制或研究的代码。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "code",
+      "language": "python",
+      "code": "per_session = total / sessions"
+    }
+  ]
+}
+```
+
+</details>
+
+### quote
+
+带出处的原话引用。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "quote",
+      "text": "Premature optimization is the root of all evil.",
+      "source": "Donald Knuth"
+    }
+  ]
+}
+```
+
+</details>
+
+### tags
+
+分类、属性或状态标签。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "tags",
+      "tags": [
+        {
+          "label": "Scheduling"
+        },
+        {
+          "label": "Feasible",
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### text
+
+放在交互块旁边、卡片里需要的一段说明。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "text",
+      "markdown": "Split the week by **free slots**, not by habit:\n\n- Short gaps suit three sessions\n- Long gaps suit two"
+    }
+  ]
+}
+```
+
+</details>
+
+### timeline
+
+按时间先后排列的事件或计划。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "timeline",
+      "events": [
+        {
+          "date": "Week 1",
+          "title": "Fundamentals",
+          "detail": "3 hours"
+        },
+        {
+          "date": "Week 2",
+          "title": "Case practice",
+          "detail": "3 hours"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### tree
+
+大纲、组织结构或目录这样的层级。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "tree",
+      "nodes": [
+        {
+          "label": "Case analysis",
+          "children": [
+            {
+              "label": "Quality attributes",
+              "detail": "Performance, availability"
+            },
+            {
+              "label": "Architecture styles"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### gallery
+
+几个同类的并列示例或案例，每个都能单独看懂。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "gallery",
+      "items": [
+        {
+          "title": "Layered",
+          "text": "Separates presentation, logic, and data.",
+          "tag": "Style"
+        },
+        {
+          "title": "Event-driven",
+          "text": "Components react to published events.",
+          "tag": "Style"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### glossary
+
+读者可能不认识的术语和定义。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "glossary",
+      "terms": [
+        {
+          "term": "Inode",
+          "definition": "The record that stores a file's block addresses."
+        },
+        {
+          "term": "Indirect block",
+          "definition": "A block that stores further block addresses."
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### shortcuts
+
+键盘快捷键和它们的作用。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "shortcuts",
+      "shortcuts": [
+        {
+          "keys": "Ctrl+Shift+P",
+          "action": "Open the command palette"
+        },
+        {
+          "keys": "Ctrl+P",
+          "action": "Go to a file"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### sources
+
+回答用到的来源，点击后在浏览器新标签页打开。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "sources",
+      "sources": [
+        {
+          "title": "RFC 9110: HTTP Semantics",
+          "url": "https://www.rfc-editor.org/rfc/rfc9110",
+          "note": "Status code meanings"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### status
+
+多项检查、服务或任务各自的状态。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "status",
+      "items": [
+        {
+          "label": "Weekly total",
+          "state": "ok"
+        },
+        {
+          "label": "Essay practice",
+          "state": "warning",
+          "note": "Only one full essay before the exam"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### timer
+
+读者限时练习时用的倒计时或计时器。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "timer",
+      "label": "Case question",
+      "minutes": 45
+    }
+  ]
+}
+```
+
+</details>
+
+### people
+
+涉及的人和各自的角色。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "people",
+      "people": [
+        {
+          "name": "Alex Chen",
+          "role": "Architect",
+          "note": "Owns the design review"
+        },
+        {
+          "name": "Sam Li",
+          "role": "Tester"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+### calendar
+
+落在具体日期上的计划或日程。
+
+<details><summary>render_ui 调用示例</summary>
+
+```json
+{
+  "blocks": [
+    {
+      "type": "calendar",
+      "events": [
+        {
+          "date": "2026-11-09",
+          "title": "Fundamentals review"
+        },
+        {
+          "date": "2026-11-12",
+          "title": "Full case practice",
+          "detail": "90 minutes"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+<!-- showcase:end -->
 
 ## 安装
 
@@ -78,12 +819,12 @@ pnpm install && pnpm --dir island install
 pnpm run build       # 构建沙箱渲染器并嵌入，然后构建插件
 pnpm run typecheck
 pnpm run test
-pnpm run gallery -- /tmp/iui-gallery light   # 把全部组件变体渲染成一张截图（首次运行前先执行 npx playwright install chromium）
+pnpm run gallery /tmp/iui-gallery light   # 把全部组件变体渲染成一张截图（首次运行前先执行 npx playwright install chromium）
 ```
 
 本地调试时，用 `dsh plugin --profile <profile> add <本仓库路径>` 链接插件；修改并重新构建后，刷新页面即可生效。
 
-`scripts/render-cards.mjs` 从会话记录中取出卡片并按完整高度截图。`scripts/demo.mjs` 对一个运行中的 DSH 服务录制端到端演示。
+gallery 和 `scripts/render-cards.mjs` 都经生产环境的卡片 iframe（`src/client/CardFrame.tsx`，同样的 CSP 和高度上限）渲染，每个变体或每张卡片各占一个 iframe。`scripts/render-cards.mjs` 从会话记录中取出卡片并截图。`scripts/demo.mjs` 对一个运行中的 DSH 服务录制端到端演示。
 
 ## 许可
 

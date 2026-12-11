@@ -1,6 +1,6 @@
 {
   "name": "@zengwenliang416/dsh-iui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Intelligent UI for DeepSeek Harness: semantic content blocks rendered as interactive cards, with optional Jev component decisions",
   "license": "MIT",
   "author": "zengwenliang416",
@@ -56,7 +56,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "test": "vitest run",
     "prepublishOnly": "pnpm run build && pnpm run typecheck && pnpm run test",
-    "gallery": "node scripts/gallery.mjs"
+    "gallery": "node scripts/gallery.mjs",
+    "showcase": "node scripts/showcase.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0 || >=4.2.0-0 <5",
@@ -71,14 +72,13 @@
     "@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-client-ui-theme": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-client-ui-tool": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-scope": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-system-prompt": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-tools": "0.2.3-alpha.4",
     "@deepseek-ai/schemastery": "3.20.0-alpha.3",
-    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
-    "jsdom": "^31.0.0",
     "playwright": "1.61.1",
     "react": "18.3.1",
     "react-dom": "18.3.1",

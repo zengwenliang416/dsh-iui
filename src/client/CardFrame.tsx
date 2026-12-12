@@ -84,7 +84,7 @@ export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
   return (
     <iframe
       ref={frame}
-      title={card.spec.title ?? 'Interactive card'}
+      aria-label={card.spec.title ?? 'Interactive card'}
       sandbox="allow-scripts"
       srcDoc={SRCDOC}
       data-dsh-iui-card=""

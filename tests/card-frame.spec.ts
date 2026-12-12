@@ -339,4 +339,13 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     expect(await frame.locator('#root').evaluate(root => /info|warning/i.test(root.textContent ?? ''))).toBe(false)
     await frame.getByText('注意利率', { exact: true }).waitFor()
   })
+
+  it('names the card frame for screen readers without a title attribute that shows a hover tooltip', async () => {
+    await show({ spec: { title: 'Three routes', blocks: [{ type: 'summary', text: 'A card.' }] }, placements: [{ component: 'callout', source: 'rules' }] })
+    await page.frameLocator('iframe').getByText('A card.').waitFor()
+    expect(await page.locator('iframe').getAttribute('title')).toBeNull()
+    const session = await page.context().newCDPSession(page)
+    const { nodes } = await session.send('Accessibility.getFullAXTree')
+    expect(nodes.filter(node => node.role?.value === 'Iframe').map(node => node.name?.value)).toEqual(['Three routes'])
+  })
 })

@@ -4,14 +4,16 @@ import { createContext, useContext, type CSSProperties, type ReactNode } from 'r
 import type { FrameMessage } from '../../src/catalog/protocol.ts'
 
 /**
- * Format a value with its optional unit.
+ * Format a value with its optional unit; numbers get the locale's digit grouping.
  * @param value - Number or text.
+ * @param locale - Locale of the card, such as zh-CN or en.
  * @param unit - Unit appended after a space.
  * @param decimals - Fixed decimals for numbers; integers default to none and others to one.
  * @returns Display text.
  */
-export function formatValue(value: string | number, unit?: string, decimals?: number): string {
-  const text = typeof value === 'number' ? value.toFixed(decimals ?? (Number.isInteger(value) ? 0 : 1)) : value
+export function formatValue(value: string | number, locale: string, unit?: string, decimals?: number): string {
+  const digits = decimals ?? (Number.isInteger(value) ? 0 : 1)
+  const text = typeof value === 'number' ? value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : value
   return unit === undefined ? text : `${text} ${unit}`
 }
 

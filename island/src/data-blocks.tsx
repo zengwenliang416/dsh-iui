@@ -3,7 +3,7 @@
 import '@astryxdesign/charts/charts.css'
 import { area, bar, Chart, ChartAxis, ChartGrid, dot, line } from '@astryxdesign/charts'
 import type { ChartBlock, ComparisonBlock, MetricsBlock } from '../../src/catalog/spec.ts'
-import { columns, formatValue, Meter, Section } from './shared.tsx'
+import { columns, formatValue, Meter, Section, useCopy } from './shared.tsx'
 
 function isNumeric(value: unknown): boolean {
   return typeof value === 'number' || (typeof value === 'string' && /^[-+−≈~]?\s?[\d,.]+(?:\s?[-–—~～]\s?[\d,.]+)?\s?%?$/.test(value.trim()))
@@ -14,7 +14,8 @@ function numeric(flag: boolean): { className?: string } {
 }
 
 function ComparisonTable({ block }: { block: ComparisonBlock }) {
-  const cell = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? formatValue(value) : ''
+  const { locale } = useCopy()
+  const cell = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? formatValue(value, locale) : ''
   const attributeHead = (attribute: ComparisonBlock['attributes'][number]) => (
     <>{attribute.label}{attribute.unit !== undefined && <> <span className="iui-unit">{attribute.unit}</span></>}</>
   )
@@ -75,6 +76,7 @@ function ComparisonTable({ block }: { block: ComparisonBlock }) {
  * items plus one is transposed: one column per item, attributes down the rows.
  */
 export function ComparisonView({ block, component }: { block: ComparisonBlock; component: string }) {
+  const { locale } = useCopy()
   if (component === 'table') return <Section title={block.title}><ComparisonTable block={block} /></Section>
   return (
     <Section title={block.title}>
@@ -86,7 +88,7 @@ export function ComparisonView({ block, component }: { block: ComparisonBlock; c
             <dl className="iui-facts">
               {block.attributes.map((attribute) => {
                 const value = item.values[attribute.key]
-                return value === undefined ? null : <div key={attribute.key}><dt>{attribute.label}</dt><dd>{formatValue(value, attribute.unit)}</dd></div>
+                return value === undefined ? null : <div key={attribute.key}><dt>{attribute.label}</dt><dd>{formatValue(value, locale, attribute.unit)}</dd></div>
               })}
             </dl>
           </div>
@@ -98,6 +100,7 @@ export function ComparisonView({ block, component }: { block: ComparisonBlock; c
 
 /** Metrics as large figures, a label and value list, or progress bars. */
 export function MetricsView({ block, component }: { block: MetricsBlock; component: string }) {
+  const { locale } = useCopy()
   if (component === 'progress') {
     return (
       <Section title={block.title}>
@@ -106,10 +109,10 @@ export function MetricsView({ block, component }: { block: MetricsBlock; compone
             <div key={metric.label} className="iui-row is-gauge">
               <dt>{metric.label}</dt>
               {metric.max === undefined || typeof metric.value !== 'number'
-                ? <dd className="iui-amount">{formatValue(metric.value, metric.unit)}</dd>
+                ? <dd className="iui-amount">{formatValue(metric.value, locale, metric.unit)}</dd>
                 : (
                     <>
-                      <dd className="iui-amount">{formatValue(metric.value, metric.unit)} / {formatValue(metric.max, metric.unit)}</dd>
+                      <dd className="iui-amount">{formatValue(metric.value, locale, metric.unit)} / {formatValue(metric.max, locale, metric.unit)}</dd>
                       <dd className="iui-gauge"><Meter value={metric.value} max={metric.max} label={metric.label} isData /></dd>
                     </>
                   )}
@@ -126,7 +129,7 @@ export function MetricsView({ block, component }: { block: MetricsBlock; compone
           {block.metrics.map(metric => (
             <div key={metric.label} className="iui-row is-pair">
               <dt>{metric.label}</dt>
-              <dd>{formatValue(metric.value, metric.unit)}{metric.note !== undefined && <span className="iui-cell-note">{metric.note}</span>}</dd>
+              <dd>{formatValue(metric.value, locale, metric.unit)}{metric.note !== undefined && <span className="iui-cell-note">{metric.note}</span>}</dd>
             </div>
           ))}
         </dl>
@@ -140,7 +143,7 @@ export function MetricsView({ block, component }: { block: MetricsBlock; compone
           <div key={metric.label} className="iui-cell">
             <dt className="iui-note">{metric.label}</dt>
             <dd className="iui-figure">
-              <span className={isNumeric(metric.value) ? 'iui-figure-value is-num' : 'iui-figure-value'}>{formatValue(metric.value)}</span>
+              <span className={isNumeric(metric.value) ? 'iui-figure-value is-num' : 'iui-figure-value'}>{formatValue(metric.value, locale)}</span>
               {metric.unit !== undefined && <> <span className="iui-figure-unit">{metric.unit}</span></>}
             </dd>
             {metric.note !== undefined && <dd className="iui-note">{metric.note}</dd>}

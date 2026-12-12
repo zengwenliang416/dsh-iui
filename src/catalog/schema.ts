@@ -36,7 +36,7 @@ export const BLOCK_FIELDS = {
     }), 'Compared attributes; each item has a value for every key')),
     items: required(list(object({
       name: required(text('Item name')),
-      values: required({ type: 'object', additionalProperties: true, description: 'Value per attribute key: a number or short text' }),
+      values: required({ type: 'object', additionalProperties: true, description: 'Value per attribute key: a number or short text; write years and codes as text' }),
       note: text('Optional remark about this item'),
     }), 'Compared items')),
   },
@@ -79,7 +79,7 @@ export const BLOCK_FIELDS = {
     ...title,
     metrics: required(list(object({
       label: required(text('Metric name')),
-      value: required(scalar('The figure')),
+      value: required(scalar('The figure; write a year or a code as text')),
       unit: text('Unit shown with the value'),
       max: { type: 'number', description: 'Whole the value is a share of, such as 100 for a percentage' },
       note: text('Short context for the figure'),

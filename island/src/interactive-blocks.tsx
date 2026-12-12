@@ -68,6 +68,7 @@ export function ChoiceView({ block, component, selected, select }: {
 function CalculatorField({ input, value, change, component }: {
   input: CalculatorInput; value: number; change: (value: number) => void; component: string
 }) {
+  const { locale } = useCopy()
   switch (input.kind ?? 'number') {
     case 'toggle':
       return <Switch label={input.label} value={value === 1} onChange={(checked) => { change(checked ? 1 : 0) }} />
@@ -89,7 +90,7 @@ function CalculatorField({ input, value, change, component }: {
       return component === 'sliders'
         ? (
             <Slider label={input.label} value={value} min={input.min ?? 0} max={input.max ?? 100} step={input.step ?? 1} valueDisplay="text"
-              formatValue={next => formatValue(next, input.unit)} onChange={(next: number) => { change(next) }} />
+              formatValue={next => formatValue(next, locale, input.unit)} onChange={(next: number) => { change(next) }} />
           )
         : (
             <NumberInput label={input.label} value={value} min={input.min ?? null} max={input.max ?? null} step={input.step ?? null}
@@ -102,6 +103,7 @@ function CalculatorField({ input, value, change, component }: {
 export function CalculatorView({ block, component, values, change }: {
   block: CalculatorBlock; component: string; values: Readonly<Record<string, number>>; change: (key: string, value: number) => void
 }) {
+  const { locale } = useCopy()
   const current = Object.fromEntries(block.inputs.map(input => [input.key, values[input.key] ?? input.value]))
   return (
     <Section title={block.title}>
@@ -114,7 +116,7 @@ export function CalculatorView({ block, component, values, change }: {
         {block.outputs.map((output) => {
           let result: string
           try {
-            result = formatValue(evaluateFormula(output.formula, current), output.unit, output.decimals ?? 0)
+            result = formatValue(evaluateFormula(output.formula, current), locale, output.unit, output.decimals ?? 0)
           } catch (_error) {
             // A value the reader entered can make a validated formula non-finite; the result shows as unavailable.
             result = '—'

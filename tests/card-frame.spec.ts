@@ -28,10 +28,10 @@ function card(blocks: readonly object[], components: readonly string[]) {
   return { spec: { blocks }, placements: components.map(component => ({ component, source: 'rules' })) }
 }
 
-async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }) {
+async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }, language = 'en') {
   page = await browser.newPage({ viewport })
   page.setDefaultTimeout(5_000)
-  await page.setContent(cardPage(hostScript, [shown], 'light'))
+  await page.setContent(cardPage(hostScript, [shown], 'light', 760, language))
   await page.evaluate(() => {
     window.opened = []
     window.states = []
@@ -283,7 +283,6 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await expect.poll(() => frame.getByRole('rowheader').allInnerTexts()).toEqual(['Price CNY', 'Zoom', 'Network', 'Service'])
     await expect.poll(() => frame.getByRole('row', { name: /^Zoom/ }).getByRole('cell').allInnerTexts()).toEqual(['2x crop', '5x optical'])
   })
-
   it('right-aligns a transposed row whose values are all numbers or ranges and left-aligns a row with text', async () => {
     const frame = await show(card([{
       type: 'comparison',
@@ -303,5 +302,24 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     expect(await alignment(/^Cleaning/)).toEqual(['end', 'end', 'end'])
     expect(await alignment(/^Learning/)).toEqual(['start', 'start', 'start'])
     expect(await alignment(/^Per cup/)).toEqual(['start', 'start', 'start'])
+  })
+
+  it('groups the digits of calculator results, metrics, and comparison values in the card language and keeps their decimals', async () => {
+    const frame = await show(card([
+      { type: 'calculator', inputs: [{ key: 'price', label: '车价', value: 200000, min: 0, max: 500000, step: 1000, unit: '元' }], outputs: [
+        { label: '贷款金额', formula: 'price * 0.7', unit: '元' },
+        { label: '每月还款', formula: 'price * 0.02051145', unit: '元', decimals: 2 },
+      ] },
+      { type: 'metrics', metrics: [{ label: '还款总额', value: 147683, unit: '元' }, { label: '利率', value: 3.5, unit: '%' }, { label: '期数', value: 36 }] },
+      { type: 'comparison', attributes: [{ key: 'price', label: '价格', unit: '元' }, { key: 'note', label: '说明' }], items: [
+        { name: '甲', values: { price: 12000.5, note: '2024 款' } }, { name: '乙', values: { price: 1500, note: '现货' } },
+      ] },
+    ], ['sliders', 'stat-cards', 'table']), undefined, 'zh-CN')
+    await frame.getByText('200,000 元').waitFor()
+    await frame.getByText('140,000 元').waitFor()
+    await frame.getByText('4,102.29 元').waitFor()
+    await frame.getByText('147,683', { exact: true }).waitFor()
+    await frame.getByText('3.5', { exact: true }).waitFor()
+    await expect.poll(() => frame.locator('tbody tr').allInnerTexts()).toEqual(['甲\t12,000.5\t2024 款', '乙\t1,500\t现货'])
   })
 })

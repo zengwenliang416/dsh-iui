@@ -322,4 +322,18 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await frame.getByText('3.5', { exact: true }).waitFor()
     await expect.poll(() => frame.locator('tbody tr').allInnerTexts()).toEqual(['甲\t12,000.5\t2024 款', '乙\t1,500\t现货'])
   })
+
+  it('shows an untitled inline notice with its tone icon and a localized tone word for screen readers only', async () => {
+    const frame = await show(card([
+      { type: 'notice', tone: 'info', text: '公式按等额本息计算。' },
+      { type: 'notice', tone: 'warning', title: '注意利率', text: '利率按年计。' },
+    ], ['inline', 'inline']), undefined, 'zh-CN')
+    const untitled = frame.getByText('公式按等额本息计算。')
+    await untitled.waitFor()
+    expect(await untitled.evaluate(line => line.textContent)).toBe('提示 公式按等额本息计算。')
+    const word = frame.getByText('提示', { exact: true })
+    expect(await word.evaluate(element => { const box = element.getBoundingClientRect(); return box.width <= 1 && box.height <= 1 })).toBe(true)
+    expect(await frame.locator('#root').evaluate(root => /info|warning/i.test(root.textContent ?? ''))).toBe(false)
+    await frame.getByText('注意利率', { exact: true }).waitFor()
+  })
 })

@@ -102,6 +102,7 @@ const COPY = {
     start: '开始', pause: '暂停', resume: '继续', reset: '重置', timeUp: '时间到', chooseDay: '选择日期',
     blockFailed: '这个块无法显示', done: '已完成',
     states: { ok: '正常', warning: '注意', error: '异常', pending: '进行中', info: '信息' },
+    tones: { info: '提示', success: '成功', warning: '注意', danger: '警告' },
   },
   en: {
     locale: 'en',
@@ -109,6 +110,7 @@ const COPY = {
     start: 'Start', pause: 'Pause', resume: 'Resume', reset: 'Reset', timeUp: 'Time is up', chooseDay: 'Choose a day',
     blockFailed: 'This block could not be shown', done: 'done',
     states: { ok: 'OK', warning: 'Warning', error: 'Error', pending: 'In progress', info: 'Info' },
+    tones: { info: 'Note', success: 'Success', warning: 'Warning', danger: 'Danger' },
   },
 } as const
 

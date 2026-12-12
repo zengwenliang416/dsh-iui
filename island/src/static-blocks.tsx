@@ -1,8 +1,8 @@
 /** Read-only blocks: summary, notice, quote, tags, and code. */
 
-import { CodeBlock } from '@astryxdesign/core'
+import { CodeBlock, VisuallyHidden } from '@astryxdesign/core'
 import type { CodeBlockSpec, NoticeBlock, QuoteBlock, SummaryBlock, TagsBlock } from '../../src/catalog/spec.ts'
-import { Icon, Mark, Section } from './shared.tsx'
+import { Icon, Mark, Section, useCopy } from './shared.tsx'
 
 /** Summary as an emphasized callout or plain text, with its highlights listed below. */
 export function SummaryView({ block, component }: { block: SummaryBlock; component: string }) {
@@ -19,6 +19,7 @@ const NOTICE_ICON = { info: 'info', success: 'check', warning: 'alert', danger: 
 
 /** Notice as a band across the card or an inline status line. */
 export function NoticeView({ block, component }: { block: NoticeBlock; component: string }) {
+  const copy = useCopy()
   if (component === 'banner') {
     return (
       <Section isBand>
@@ -34,7 +35,7 @@ export function NoticeView({ block, component }: { block: NoticeBlock; component
   }
   return (
     <Section>
-      <p className="iui-text"><Mark tone={block.tone}>{block.title ?? block.tone}</Mark> {block.text}</p>
+      <p className="iui-text"><Mark tone={block.tone}>{block.title ?? <VisuallyHidden>{copy.tones[block.tone]}</VisuallyHidden>}</Mark> {block.text}</p>
     </Section>
   )
 }

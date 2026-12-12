@@ -536,6 +536,12 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     const frame = await show(growing(0, []))
     const drawn = frame.locator('.iui-card')
     await frame.getByRole('heading', { name: 'Exam plan' }).waitFor()
+    const titleRoom = () => drawn.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element.querySelector('.iui-card-title')!)
+      return element.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom
+    })
+    expect(await titleRoom()).toBeGreaterThanOrEqual(16)
     await frame.locator('#root').evaluate((root) => { root.setAttribute('data-first-document', '') })
     await page.evaluate((cards) => { window.showCards(cards) }, [growing(1, ['callout'])])
     await frame.getByText('Before the exam.').waitFor()

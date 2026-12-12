@@ -32,6 +32,7 @@
   font: 600 15px/22px var(--font-family-heading);
   text-wrap: balance;
 }
+.iui-card-title:only-child { padding-bottom: 16px; }
 
 .iui-block {
   --container-padding-inline-start: var(--iui-pad);

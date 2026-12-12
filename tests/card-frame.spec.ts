@@ -6,8 +6,14 @@ import { BLOCK_FIELDS, INLINE_FIELDS } from '../src/catalog/schema.ts'
 import { BLOCK_TYPES, COMPONENTS } from '../src/catalog/spec.ts'
 import { BLOCK_GUIDES } from '../src/prompt.ts'
 
+interface Motion {
+  readonly frameHeights: number[]
+  readonly frameTransitions: { readonly property: string; readonly phase: string }[]
+  readonly entered: Element[]
+}
+
 declare global {
-  interface Window { opened: string[]; states: CardState[] }
+  interface Window { opened: string[]; states: CardState[]; motion: Motion }
 }
 
 let hostScript: string
@@ -29,6 +35,24 @@ afterEach(async () => {
 
 function card(blocks: readonly object[], components: readonly string[]) {
   return { spec: { blocks }, placements: components.map(component => ({ component, source: 'rules' })) }
+}
+
+function recordMotion() {
+  const motion: Motion = { frameHeights: [], frameTransitions: [], entered: [] }
+  window.motion = motion
+  if (window.top !== window) {
+    window.addEventListener('animationend', (event) => { if (event.target instanceof Element) motion.entered.push(event.target) }, true)
+    return
+  }
+  const pixels = (style: string | null) => Number(/(?:^|;)\s*height:\s*([\d.]+)px/.exec(style ?? '')?.[1])
+  new MutationObserver((records) => {
+    for (const record of records) if (record.target instanceof HTMLIFrameElement) motion.frameHeights.push(pixels(record.oldValue))
+  }).observe(document, { subtree: true, attributeFilter: ['style'], attributeOldValue: true })
+  for (const phase of ['transitionrun', 'transitionend'] as const) {
+    window.addEventListener(phase, (event) => {
+      if (event.target instanceof HTMLIFrameElement) motion.frameTransitions.push({ property: event.propertyName, phase })
+    }, true)
+  }
 }
 
 async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }, options: { reducedMotion?: 'reduce'; init?: () => void; language?: string } = {}) {
@@ -440,4 +464,51 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
       .toEqual(Object.fromEntries([...markedFields].map(field => [field, declared.has(field) ? 'inline' : 'plain'])))
   })
 
+  it('grows the frame from its placeholder through a height transition, never down to the floor before the card is drawn', async () => {
+    const frame = await show(card([
+      { type: 'summary', text: 'A card taller than the placeholder.' },
+      { type: 'steps', steps: [{ title: 'Read the inode', detail: 'Find iaddr[5] = 90.' }, { title: 'Read block 90' }, { title: 'Read block 58' }] },
+    ], ['callout', 'numbered-list']), undefined, { init: recordMotion })
+    const root = frame.locator('#root')
+    await expect.poll(() => page.evaluate(() => window.motion.frameTransitions)).toContainEqual({ property: 'height', phase: 'transitionend' })
+    const content = () => root.evaluate(element => Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight))
+    const frameHeight = () => page.locator('iframe').evaluate(element => Number.parseFloat(element.style.height))
+    await expect.poll(async () => await frameHeight() === await content()).toBe(true)
+    const heights = [...await page.evaluate(() => window.motion.frameHeights), await frameHeight()]
+    expect(heights[0]).toBe(120)
+    expect(heights.at(-1)).toBeGreaterThan(120)
+    expect(Math.min(...heights)).toBe(120)
+  })
+
+  it('fades the card in once and does not replay the fade when the reader ticks an item or the host sends the card again', async () => {
+    const shown = card([
+      { type: 'summary', text: 'Before the exam.' },
+      { type: 'checklist', title: 'Before the exam', items: [{ id: 'units', label: 'Check units' }, { id: 'total', label: 'Recompute the total' }] },
+    ], ['callout', 'checkbox-list'])
+    const frame = await show(shown, undefined, { init: recordMotion })
+    const drawn = frame.locator('.iui-card')
+    const enteredParts = () => drawn.evaluate(element => [...element.children].filter(part => window.motion.entered.includes(part)).length)
+    const enteringParts = () => drawn.evaluate(element => document.getAnimations().filter(animation => animation instanceof CSSAnimation && animation.effect instanceof KeyframeEffect && animation.effect.target?.parentElement === element).length)
+    await expect.poll(enteredParts).toBe(2)
+    await frame.getByRole('checkbox', { name: 'Check units' }).check()
+    await frame.getByText('1 / 2 done').waitFor()
+    expect(await enteringParts()).toBe(0)
+    await page.evaluate((sent) => {
+      document.querySelector('iframe')?.contentWindow?.postMessage({ kind: 'dsh-iui:render', card: sent, state: { selections: {}, values: {}, checks: { 1: ['units'] } }, theme: { mode: 'dark' }, language: 'zh-CN' }, '*')
+    }, shown)
+    await frame.getByText('1 / 2 已完成').waitFor()
+    expect(await enteringParts()).toBe(0)
+  })
+
+  it('shows the card without a fade or a height transition when the reader asks for reduced motion', async () => {
+    const frame = await show(card([
+      { type: 'summary', text: 'A calm card.' },
+      { type: 'steps', steps: [{ title: 'Read the inode' }, { title: 'Read block 90' }] },
+    ], ['callout', 'numbered-list']), undefined, { reducedMotion: 'reduce' })
+    const root = frame.locator('#root')
+    await frame.getByText('Read block 90').waitFor()
+    await expect.poll(() => root.evaluate(element => innerHeight === Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight))).toBe(true)
+    expect(await root.evaluate(element => [...element.querySelectorAll('.iui-card > *')].map(part => getComputedStyle(part).animationName))).toEqual(['none', 'none'])
+    expect(await page.locator('iframe').evaluate(element => getComputedStyle(element).transitionDuration)).toBe('0s')
+  })
 })

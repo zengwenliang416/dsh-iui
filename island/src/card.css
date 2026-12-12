@@ -14,6 +14,14 @@
 @supports (corner-shape: superellipse(1.5)) {
   .iui-card, .iui-tag { corner-shape: superellipse(1.5); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .iui-card > * { animation: iui-enter 240ms var(--ease-entrance) backwards; }
+  .iui-card > :nth-child(2) { animation-delay: 40ms; }
+  .iui-card > :nth-child(3) { animation-delay: 80ms; }
+  .iui-card > :nth-child(4) { animation-delay: 120ms; }
+  .iui-card > :nth-child(n + 5) { animation-delay: 160ms; }
+}
+@keyframes iui-enter { from { opacity: 0; transform: translateY(4px); } }
 .iui-card strong { font-weight: var(--font-weight-semibold); }
 .iui-inline-code { padding: 1px 4px; border-radius: 4px; background: var(--color-track); font-family: var(--font-family-code); font-size: 0.92em; }
 .iui-inline-link { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 2px; }

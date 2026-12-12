@@ -35,7 +35,9 @@ function App() {
     post({ kind: 'dsh-iui:ready' })
     return () => { window.removeEventListener('message', onMessage) }
   }, [])
+  const isDrawn = message !== null && state !== null
   useEffect(() => {
+    if (!isDrawn) return
     // Measure the content, not the document: the document's scrollHeight never drops below the frame's
     // current height, so a card that grew once would keep its height after it shrinks. The content's scrollHeight
     // also covers what its last block lays out below the content box, such as an accordion trigger.
@@ -50,10 +52,10 @@ function App() {
     observer.observe(content)
     report()
     return () => { observer.disconnect() }
-  }, [])
+  }, [isDrawn])
   const theme = useMemo(() => themeFor(message?.theme), [message?.theme])
   const copy = useMemo(() => copyFor(message?.language ?? 'en'), [message?.language])
-  if (message === null || state === null) return null
+  if (!isDrawn) return null
   const update = (next: CardState) => {
     setState(next)
     post({ kind: 'dsh-iui:state', state: next })

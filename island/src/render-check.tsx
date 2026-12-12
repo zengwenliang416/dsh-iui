@@ -3,7 +3,8 @@
 import { renderToString } from 'react-dom/server'
 import { EMPTY_STATE } from '../../src/catalog/protocol.ts'
 import type { FindUnshownBlocks } from '../../src/catalog/spec.ts'
-import { BlockView, CardScope, themeFor } from './block-view.tsx'
+import { BlockView, CardScope } from './block-view.tsx'
+import { themeFor } from './look.ts'
 import { copyFor } from './shared.tsx'
 
 const copy = copyFor('en')

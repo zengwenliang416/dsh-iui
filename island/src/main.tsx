@@ -6,11 +6,12 @@
 
 import '@astryxdesign/core/reset.css'
 import '@astryxdesign/core/astryx.css'
+import './card.css'
 import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Heading, VStack } from '@astryxdesign/core'
 import { MAX_FRAME_HEIGHT, type CardState, type FrameMessage, type RenderMessage } from '../../src/catalog/protocol.ts'
-import { BlockBoundary, BlockView, CardScope, themeFor } from './block-view.tsx'
+import { BlockBoundary, BlockView, CardScope } from './block-view.tsx'
+import { themeFor } from './look.ts'
 import { copyFor, openLink } from './shared.tsx'
 
 function post(message: FrameMessage): void {
@@ -37,7 +38,7 @@ function App() {
   useEffect(() => {
     // Measure the content, not the document: the document's scrollHeight never drops below the frame's
     // current height, so a card that grew once would keep its height after it shrinks. The content's scrollHeight
-    // also covers what its last block lays out below the content box, such as an accordion trigger or a carousel scroller.
+    // also covers what its last block lays out below the content box, such as an accordion trigger.
     const content = document.getElementById('root')
     if (content === null) return
     const report = () => {
@@ -60,14 +61,14 @@ function App() {
   const { card } = message
   return (
     <CardScope copy={copy} theme={theme} mode={message.theme.mode}>
-      <VStack gap={4}>
-        {card.spec.title !== undefined && <Heading level={2}>{card.spec.title}</Heading>}
+      <article className="iui-card">
+        {card.spec.title !== undefined && <h2 className="iui-card-title">{card.spec.title}</h2>}
         {card.spec.blocks.map((block, index) => (
           <BlockBoundary key={index}>
             <BlockView block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
           </BlockBoundary>
         ))}
-      </VStack>
+      </article>
     </CardScope>
   )
 }

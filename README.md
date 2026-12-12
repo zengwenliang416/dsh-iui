@@ -819,12 +819,12 @@ pnpm install && pnpm --dir island install
 pnpm run build       # 构建沙箱渲染器并嵌入，然后构建插件
 pnpm run typecheck
 pnpm run test
-pnpm run gallery /tmp/iui-gallery light   # 把全部组件变体渲染成一张截图（首次运行前先执行 npx playwright install chromium）
+pnpm run gallery /tmp/iui-gallery light 680   # 按 680px 栏宽渲染全部组件变体（首次运行前先执行 npx playwright install chromium）
 ```
 
 本地调试时，用 `dsh plugin --profile <profile> add <本仓库路径>` 链接插件；修改并重新构建后，刷新页面即可生效。
 
-gallery 和 `scripts/render-cards.mjs` 都经生产环境的卡片 iframe（`src/client/CardFrame.tsx`，同样的 CSP 和高度上限）渲染，每个变体或每张卡片各占一个 iframe。`scripts/render-cards.mjs` 从会话记录中取出卡片并截图。`scripts/demo.mjs` 对一个运行中的 DSH 服务录制端到端演示。
+gallery 输出整页一张图和每个变体各一张图，并列出伸出卡片、被裁掉、被省略号截断的文字和横向滚动的元素；第四个参数写 `long` 时，每段显示文字都加一段长尾巴，用来检查窄栏里的折行。gallery 和 `scripts/render-cards.mjs` 都经生产环境的卡片 iframe（`src/client/CardFrame.tsx`，同样的 CSP 和高度上限）渲染，每个变体或每张卡片各占一个 iframe。`scripts/render-cards.mjs` 从会话记录中取出卡片并截图。`scripts/demo.mjs` 对一个运行中的 DSH 服务录制端到端演示。
 
 ## 许可
 

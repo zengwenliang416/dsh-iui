@@ -1,65 +1,67 @@
 /** Blocks the reader operates: choice, calculator, steps, checklist, faq, and sections. */
 
 import {
-  Badge, Card, CheckboxList, CheckboxListItem, Collapsible, List, ListItem, NumberInput, RadioList, RadioListItem,
-  SegmentedControl, SegmentedControlItem, SelectableCard, Selector, Slider, Step, Stepper, Switch, Tab, TabList, Text, VStack,
+  CheckboxList, CheckboxListItem, Collapsible, NumberInput, RadioList, RadioListItem, SegmentedControl, SegmentedControlItem, SelectableCard,
+  Selector, Slider, Step, Stepper, Switch, Tab, TabList,
 } from '@astryxdesign/core'
 import { evaluateFormula } from '../../src/catalog/formula.ts'
 import type {
   CalculatorBlock, CalculatorInput, ChecklistBlock, ChoiceBlock, FaqBlock, SectionsBlock, StepsBlock,
 } from '../../src/catalog/spec.ts'
-import { BlockTitle, formatValue, useCopy } from './shared.tsx'
+import { formatValue, Icon, Mark, Meter, Section, useCopy } from './shared.tsx'
 
 function Feedback({ block, selected }: { block: ChoiceBlock; selected: string | undefined }) {
   const copy = useCopy()
   const option = block.options.find(candidate => candidate.id === selected)
   if (option === undefined) return null
-  const verdict = block.correct === undefined ? null
-    : <Badge variant={option.id === block.correct ? 'success' : 'error'} label={option.id === block.correct ? copy.correct : copy.incorrect} />
-  return <VStack gap={1}>{verdict}<Text>{option.detail}</Text></VStack>
+  const isRight = option.id === block.correct
+  return (
+    <div className="iui-feedback">
+      {block.correct !== undefined && <Mark tone={isRight ? 'success' : 'danger'}>{isRight ? copy.correct : copy.incorrect}</Mark>}
+      <p className="iui-text is-muted">{option.detail}</p>
+    </div>
+  )
 }
 
-/** Choice as a segmented control, selectable cards, or a radio list; the selection reveals its detail. */
+/** Choice as a segmented control, selectable rows, or a radio list; the selection reveals its detail. */
 export function ChoiceView({ block, component, selected, select }: {
   block: ChoiceBlock; component: string; selected: string | undefined; select: (id: string) => void
 }) {
   if (component === 'segmented') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        {/* SegmentedControl uses its label only as the accessible name. */}
-        <Text weight="medium" aria-hidden>{block.prompt}</Text>
+      <Section title={block.title}>
+        <p className="iui-text is-strong" aria-hidden>{block.prompt}</p>
         <SegmentedControl label={block.prompt} value={selected ?? ''} onChange={select} layout="fill">
           {block.options.map(option => <SegmentedControlItem key={option.id} value={option.id} label={option.label} />)}
         </SegmentedControl>
         <Feedback block={block} selected={selected} />
-      </VStack>
+      </Section>
     )
   }
   if (component === 'radio-list') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <RadioList label={block.prompt} value={selected ?? ''} onChange={select}>
-          {block.options.map(option => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
+      <Section title={block.title}>
+        <p className="iui-text is-strong" aria-hidden>{block.prompt}</p>
+        <RadioList label={block.prompt} isLabelHidden value={selected ?? ''} onChange={select}>
+          {block.options.map(option => <RadioListItem key={option.id} value={option.id} align="first-line" label={<span className="iui-text">{option.label}</span>} />)}
         </RadioList>
         <Feedback block={block} selected={selected} />
-      </VStack>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <Text weight="medium">{block.prompt}</Text>
-      {block.options.map(option => (
-        <SelectableCard key={option.id} label={option.label} isSelected={selected === option.id} onChange={() => { select(option.id) }} padding={3}>
-          <VStack gap={1}>
-            <Text weight="medium">{option.label}</Text>
+    <Section title={block.title}>
+      <p className="iui-text is-strong">{block.prompt}</p>
+      <div className="iui-options">
+        {block.options.map(option => (
+          <SelectableCard key={option.id} className={selected === option.id ? 'iui-option is-selected' : 'iui-option'} label={option.label} isSelected={selected === option.id}
+            onChange={() => { select(option.id) }} padding={3}>
+            <span className="iui-text is-strong">{option.label}</span>
             {selected === option.id && <Feedback block={block} selected={selected} />}
-          </VStack>
-        </SelectableCard>
-      ))}
-    </VStack>
+          </SelectableCard>
+        ))}
+      </div>
+    </Section>
   )
 }
 
@@ -70,21 +72,18 @@ function CalculatorField({ input, value, change, component }: {
     case 'toggle':
       return <Switch label={input.label} value={value === 1} onChange={(checked) => { change(checked ? 1 : 0) }} />
     case 'options': {
-      const options = input.options ?? []
+      const options = (input.options ?? []).map(option => ({ value: String(option.value), label: option.label }))
       if (options.length <= 4) {
         return (
-          <VStack gap={1}>
-            <Text aria-hidden>{input.label}</Text>
+          <div className="iui-field">
+            <p className="iui-text" aria-hidden>{input.label}</p>
             <SegmentedControl label={input.label} value={String(value)} onChange={(next) => { change(Number(next)) }} layout="fill">
-              {options.map(option => <SegmentedControlItem key={option.value} value={String(option.value)} label={option.label} />)}
+              {options.map(option => <SegmentedControlItem key={option.value} value={option.value} label={option.label} />)}
             </SegmentedControl>
-          </VStack>
+          </div>
         )
       }
-      return (
-        <Selector label={input.label} value={String(value)} onChange={(next) => { change(Number(next)) }}
-          options={options.map(option => ({ value: String(option.value), label: option.label }))} />
-      )
+      return <Selector label={input.label} value={String(value)} onChange={(next) => { change(Number(next)) }} options={options} />
     }
     case 'number':
       return component === 'sliders'
@@ -105,12 +104,13 @@ export function CalculatorView({ block, component, values, change }: {
 }) {
   const current = Object.fromEntries(block.inputs.map(input => [input.key, values[input.key] ?? input.value]))
   return (
-    <Card padding={4}>
-      <VStack gap={3}>
-        <BlockTitle title={block.title} />
+    <Section title={block.title}>
+      <div className="iui-fields">
         {block.inputs.map(input => (
           <CalculatorField key={input.key} input={input} value={current[input.key] ?? input.value} component={component} change={(value) => { change(input.key, value) }} />
         ))}
+      </div>
+      <dl className="iui-rows iui-flush">
         {block.outputs.map((output) => {
           let result: string
           try {
@@ -119,10 +119,29 @@ export function CalculatorView({ block, component, values, change }: {
             // A value the reader entered can make a validated formula non-finite; the result shows as unavailable.
             result = '—'
           }
-          return <Text key={output.label} type="large" hasTabularNumbers>{output.label}: {result}</Text>
+          return (
+            <div key={output.label} className="iui-row is-total">
+              <dt>{output.label}</dt>
+              <dd className="iui-amount">{result}</dd>
+            </div>
+          )
         })}
-      </VStack>
-    </Card>
+      </dl>
+    </Section>
+  )
+}
+
+function Folds({ items }: { items: readonly { readonly key: string; readonly heading: string; readonly body: string | undefined; readonly isOpen: boolean }[] }) {
+  return (
+    <div className="iui-rows iui-flush">
+      {items.map(item => (
+        <div key={item.key} className="iui-row is-fold">
+          <Collapsible trigger={<span className="iui-text is-strong">{item.heading}</span>} defaultIsOpen={item.isOpen}>
+            {item.body !== undefined && <p className="iui-text is-muted">{item.body}</p>}
+          </Collapsible>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -133,34 +152,34 @@ export function StepsView({ block, component, active, activate }: {
   if (component === 'stepper') {
     const step = block.steps[active]
     return (
-      <VStack gap={3}>
-        <BlockTitle title={block.title} />
+      <Section title={block.title}>
         <Stepper activeStep={active} onStepClick={activate}>
           {block.steps.map((entry, index) => <Step key={index} step={index} label={entry.title} />)}
         </Stepper>
-        {step?.detail !== undefined && <Card padding={3} variant="muted"><Text>{step.detail}</Text></Card>}
-      </VStack>
+        {step?.detail !== undefined && (
+          <p className="iui-text is-muted"><span className="iui-count">{active + 1} / {block.steps.length}</span>{step.detail}</p>
+        )}
+      </Section>
     )
   }
   if (component === 'accordion') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        {block.steps.map((entry, index) => (
-          <Collapsible key={index} trigger={<Text weight="medium">{index + 1}. {entry.title}</Text>} defaultIsOpen={index === active}>
-            {entry.detail !== undefined && <Text>{entry.detail}</Text>}
-          </Collapsible>
-        ))}
-      </VStack>
+      <Section title={block.title}>
+        <Folds items={block.steps.map((entry, index) => ({ key: String(index), heading: `${String(index + 1)}. ${entry.title}`, body: entry.detail, isOpen: index === active }))} />
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <List listStyle="decimal" density="balanced">
-        {block.steps.map((entry, index) => <ListItem key={index} label={entry.title} {...entry.detail === undefined ? {} : { description: entry.detail }} />)}
-      </List>
-    </VStack>
+    <Section title={block.title}>
+      <ol className="iui-steps">
+        {block.steps.map((entry, index) => (
+          <li key={index}>
+            <p className="iui-text is-strong">{entry.title}</p>
+            {entry.detail !== undefined && <p className="iui-text is-muted">{entry.detail}</p>}
+          </li>
+        ))}
+      </ol>
+    </Section>
   )
 }
 
@@ -168,31 +187,42 @@ export function StepsView({ block, component, active, activate }: {
 export function ChecklistView({ block, component, checked, change }: {
   block: ChecklistBlock; component: string; checked: readonly string[]; change: (ids: string[]) => void
 }) {
+  const copy = useCopy()
   const done = `${String(checked.length)} / ${String(block.items.length)}`
+  const progress = (isSpoken: boolean) => (
+    <span className="iui-progress" {...isSpoken ? {} : { 'aria-hidden': true }}>
+      <Meter value={checked.length} max={block.items.length} />
+      <span>{done} {copy.done}</span>
+    </span>
+  )
   if (component === 'cards') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <Text type="supporting">{done}</Text>
-        {block.items.map(item => (
-          <SelectableCard key={item.id} label={item.label} isSelected={checked.includes(item.id)} padding={3}
-            onChange={(isSelected) => { change(isSelected ? [...checked, item.id] : checked.filter(id => id !== item.id)) }}>
-            <VStack gap={1}>
-              <Text weight="medium" hasStrikethrough={checked.includes(item.id)}>{item.label}</Text>
-              {item.detail !== undefined && <Text type="supporting">{item.detail}</Text>}
-            </VStack>
-          </SelectableCard>
-        ))}
-      </VStack>
+      <Section title={block.title} aside={progress(true)}>
+        <div className="iui-options">
+          {block.items.map((item) => {
+            const isChecked = checked.includes(item.id)
+            return (
+              <SelectableCard key={item.id} className={isChecked ? 'iui-option iui-task is-checked' : 'iui-option iui-task'} label={item.label} isSelected={isChecked}
+                padding={3} onChange={(isSelected) => { change(isSelected ? [...checked, item.id] : checked.filter(id => id !== item.id)) }}>
+                <span className="iui-tick" aria-hidden>{isChecked && <Icon name="check" />}</span>
+                <span className="iui-text is-strong">{item.label}</span>
+                {item.detail !== undefined && <span className="iui-text is-muted">{item.detail}</span>}
+              </SelectableCard>
+            )
+          })}
+        </div>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
+    <Section title={block.title} aside={progress(false)}>
       <CheckboxList label={block.title ?? done} isLabelHidden value={[...checked]} onChange={change} description={done}>
-        {block.items.map(item => <CheckboxListItem key={item.id} value={item.id} label={item.label} {...item.detail === undefined ? {} : { description: item.detail }} />)}
+        {block.items.map(item => (
+          <CheckboxListItem key={item.id} className="iui-check" value={item.id} align="first-line" label={<span className="iui-text">{item.label}</span>}
+            {...item.detail === undefined ? {} : { description: <span className="iui-note">{item.detail}</span> }} />
+        ))}
       </CheckboxList>
-    </VStack>
+    </Section>
   )
 }
 
@@ -200,23 +230,22 @@ export function ChecklistView({ block, component, checked, change }: {
 export function FaqView({ block, component }: { block: FaqBlock; component: string }) {
   if (component === 'list') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <List density="balanced" hasDividers>
-          {block.items.map(item => <ListItem key={item.question} label={item.question} description={item.answer} />)}
-        </List>
-      </VStack>
+      <Section title={block.title}>
+        <dl className="iui-rows iui-flush">
+          {block.items.map(item => (
+            <div key={item.question} className="iui-row is-stacked">
+              <dt className="iui-text is-strong">{item.question}</dt>
+              <dd className="iui-text is-muted">{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      {block.items.map(item => (
-        <Collapsible key={item.question} trigger={<Text weight="medium">{item.question}</Text>}>
-          <Text>{item.answer}</Text>
-        </Collapsible>
-      ))}
-    </VStack>
+    <Section title={block.title}>
+      <Folds items={block.items.map(item => ({ key: item.question, heading: item.question, body: item.answer, isOpen: true }))} />
+    </Section>
   )
 }
 
@@ -228,35 +257,27 @@ export function SectionsView({ block, component, selected, select }: {
   const current = block.sections.find(section => section.id === selected) ?? block.sections[0]
   if (component === 'accordion') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        {block.sections.map((section, index) => (
-          <Collapsible key={section.id} trigger={<Text weight="medium">{section.label}</Text>} defaultIsOpen={index === 0}>
-            <Text>{section.text}</Text>
-          </Collapsible>
-        ))}
-      </VStack>
+      <Section title={block.title}>
+        <Folds items={block.sections.map((section, index) => ({ key: section.id, heading: section.label, body: section.text, isOpen: index === 0 }))} />
+      </Section>
     )
   }
-  const panel = current === undefined ? null : <Card padding={3} variant="muted"><Text>{current.text}</Text></Card>
   if (component === 'radio-list') {
     return (
-      <VStack gap={2}>
-        <BlockTitle title={block.title} />
-        <RadioList label={block.title ?? copy.chooseSection} isLabelHidden={block.title === undefined} value={current?.id ?? ''} onChange={select}>
-          {block.sections.map(section => <RadioListItem key={section.id} value={section.id} label={section.label} />)}
+      <Section title={block.title}>
+        <RadioList label={block.title ?? copy.chooseSection} isLabelHidden value={current?.id ?? ''} onChange={select}>
+          {block.sections.map(section => <RadioListItem key={section.id} value={section.id} align="first-line" label={<span className="iui-text">{section.label}</span>} />)}
         </RadioList>
-        {panel}
-      </VStack>
+        {current !== undefined && <div className="iui-panel iui-flush"><p className="iui-text">{current.text}</p></div>}
+      </Section>
     )
   }
   return (
-    <VStack gap={2}>
-      <BlockTitle title={block.title} />
-      <TabList value={current?.id ?? ''} onChange={select} hasDivider>
+    <Section title={block.title}>
+      <TabList value={current?.id ?? ''} onChange={select} hasDivider isFullBleed>
         {block.sections.map(section => <Tab key={section.id} value={section.id} label={section.label} />)}
       </TabList>
-      {panel}
-    </VStack>
+      {current !== undefined && <p className="iui-text">{current.text}</p>}
+    </Section>
   )
 }

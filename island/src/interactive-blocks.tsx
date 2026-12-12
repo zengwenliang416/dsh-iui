@@ -15,10 +15,17 @@ function Feedback({ block, selected }: { block: ChoiceBlock; selected: string | 
   const option = block.options.find(candidate => candidate.id === selected)
   if (option === undefined) return null
   const isRight = option.id === block.correct
+  const answer = isRight ? undefined : block.options.find(candidate => candidate.id === block.correct)
   return (
     <div className="iui-feedback">
       {block.correct !== undefined && <Mark tone={isRight ? 'success' : 'danger'}>{isRight ? copy.correct : copy.incorrect}</Mark>}
       <p className="iui-text is-muted">{option.detail}</p>
+      {answer !== undefined && (
+        <div className="iui-answer">
+          <p className="iui-text"><Mark tone="success">{copy.answer}</Mark> {answer.label}</p>
+          <p className="iui-text is-muted">{answer.detail}</p>
+        </div>
+      )}
     </div>
   )
 }

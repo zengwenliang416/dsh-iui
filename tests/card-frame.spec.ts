@@ -138,7 +138,7 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     options: [{ id: 'direct', label: 'Direct', detail: 'Direct entries end at block 4.' }, { id: 'single', label: 'Single indirect', detail: 'Block 261 starts the second indirect block.' }],
   }
 
-  it('reports a choice made in segments with the arrow, Home, and End keys and marks the verdict beside the explanation', async () => {
+  it('reports a choice made in segments with the arrow, Home, and End keys and marks the verdict and the correct option beside the explanation', async () => {
     const frame = await show(card([quiz], ['segmented']))
     const group = frame.getByRole('radiogroup', { name: 'Which level holds block 261?' })
     const direct = group.getByRole('radio', { name: 'Direct', exact: true })
@@ -146,8 +146,11 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await direct.check()
     await frame.getByText('Not quite').waitFor()
     await frame.getByText('Direct entries end at block 4.').waitFor()
+    await frame.getByText('Correct answer Single indirect', { exact: true }).waitFor()
+    await frame.getByText('Block 261 starts the second indirect block.').waitFor()
     await direct.press('ArrowRight')
     await frame.getByText('Correct', { exact: true }).waitFor()
+    expect(await frame.getByText('Correct answer').count()).toBe(0)
     expect(await single.isChecked()).toBe(true)
     expect(await page.evaluate(() => window.states.at(-1)?.selections)).toEqual({ 0: 'single' })
     await single.press('Home')

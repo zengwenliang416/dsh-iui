@@ -143,7 +143,7 @@
 .iui-task.is-checked > .iui-tick { border-color: var(--color-accent); background: var(--color-accent); }
 .iui-task.is-checked > .is-strong { color: var(--color-text-secondary); text-decoration: line-through; }
 .iui-check { background-color: transparent; }
-.iui-feedback { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.iui-feedback, .iui-answer { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 
 .iui-count { margin-inline-end: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .iui-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: iui-step; }

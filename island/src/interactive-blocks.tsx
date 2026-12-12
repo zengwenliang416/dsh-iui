@@ -8,7 +8,7 @@ import { evaluateFormula } from '../../src/catalog/formula.ts'
 import type {
   CalculatorBlock, CalculatorInput, ChecklistBlock, ChoiceBlock, FaqBlock, SectionsBlock, StepsBlock,
 } from '../../src/catalog/spec.ts'
-import { formatValue, Icon, Mark, Meter, Section, useCopy } from './shared.tsx'
+import { formatValue, Icon, Inline, Mark, Meter, Section, useCopy } from './shared.tsx'
 
 function Feedback({ block, selected }: { block: ChoiceBlock; selected: string | undefined }) {
   const copy = useCopy()
@@ -19,11 +19,11 @@ function Feedback({ block, selected }: { block: ChoiceBlock; selected: string | 
   return (
     <div className="iui-feedback">
       {block.correct !== undefined && <Mark tone={isRight ? 'success' : 'danger'}>{isRight ? copy.correct : copy.incorrect}</Mark>}
-      <p className="iui-text is-muted">{option.detail}</p>
+      <p className="iui-text is-muted"><Inline text={option.detail} /></p>
       {answer !== undefined && (
         <div className="iui-answer">
           <p className="iui-text"><Mark tone="success">{copy.answer}</Mark> {answer.label}</p>
-          <p className="iui-text is-muted">{answer.detail}</p>
+          <p className="iui-text is-muted"><Inline text={answer.detail} /></p>
         </div>
       )}
     </div>
@@ -146,7 +146,7 @@ function Folds({ items }: { items: readonly { readonly key: string; readonly hea
       {items.map(item => (
         <div key={item.key} className="iui-row is-fold">
           <Collapsible trigger={<span className="iui-text is-strong">{item.heading}</span>} defaultIsOpen={item.isOpen}>
-            {item.body !== undefined && <p className="iui-text is-muted">{item.body}</p>}
+            {item.body !== undefined && <p className="iui-text is-muted"><Inline text={item.body} /></p>}
           </Collapsible>
         </div>
       ))}
@@ -166,7 +166,7 @@ export function StepsView({ block, component, active, activate }: {
           {block.steps.map((entry, index) => <Step key={index} step={index} label={entry.title} />)}
         </Stepper>
         {step?.detail !== undefined && (
-          <p className="iui-text is-muted"><span className="iui-count">{active + 1} / {block.steps.length}</span>{step.detail}</p>
+          <p className="iui-text is-muted"><span className="iui-count">{active + 1} / {block.steps.length}</span><Inline text={step.detail} /></p>
         )}
       </Section>
     )
@@ -184,7 +184,7 @@ export function StepsView({ block, component, active, activate }: {
         {block.steps.map((entry, index) => (
           <li key={index}>
             <p className="iui-text is-strong">{entry.title}</p>
-            {entry.detail !== undefined && <p className="iui-text is-muted">{entry.detail}</p>}
+            {entry.detail !== undefined && <p className="iui-text is-muted"><Inline text={entry.detail} /></p>}
           </li>
         ))}
       </ol>
@@ -215,7 +215,7 @@ export function ChecklistView({ block, component, checked, change }: {
                 padding={3} onChange={(isSelected) => { change(isSelected ? [...checked, item.id] : checked.filter(id => id !== item.id)) }}>
                 <span className="iui-tick" aria-hidden>{isChecked && <Icon name="check" />}</span>
                 <span className="iui-text is-strong">{item.label}</span>
-                {item.detail !== undefined && <span className="iui-text is-muted">{item.detail}</span>}
+                {item.detail !== undefined && <span className="iui-text is-muted"><Inline text={item.detail} /></span>}
               </SelectableCard>
             )
           })}
@@ -228,7 +228,7 @@ export function ChecklistView({ block, component, checked, change }: {
       <CheckboxList label={block.title ?? done} isLabelHidden value={[...checked]} onChange={change} description={done}>
         {block.items.map(item => (
           <CheckboxListItem key={item.id} className="iui-check" value={item.id} align="first-line" label={<span className="iui-text">{item.label}</span>}
-            {...item.detail === undefined ? {} : { description: <span className="iui-note">{item.detail}</span> }} />
+            {...item.detail === undefined ? {} : { description: <span className="iui-note"><Inline text={item.detail} /></span> }} />
         ))}
       </CheckboxList>
     </Section>
@@ -244,7 +244,7 @@ export function FaqView({ block, component }: { block: FaqBlock; component: stri
           {block.items.map(item => (
             <div key={item.question} className="iui-row is-stacked">
               <dt className="iui-text is-strong">{item.question}</dt>
-              <dd className="iui-text is-muted">{item.answer}</dd>
+              <dd className="iui-text is-muted"><Inline text={item.answer} /></dd>
             </div>
           ))}
         </dl>
@@ -277,7 +277,7 @@ export function SectionsView({ block, component, selected, select }: {
         <RadioList label={block.title ?? copy.chooseSection} isLabelHidden value={current?.id ?? ''} onChange={select}>
           {block.sections.map(section => <RadioListItem key={section.id} value={section.id} align="first-line" label={<span className="iui-text">{section.label}</span>} />)}
         </RadioList>
-        {current !== undefined && <div className="iui-panel iui-flush"><p className="iui-text">{current.text}</p></div>}
+        {current !== undefined && <div className="iui-panel iui-flush"><p className="iui-text"><Inline text={current.text} /></p></div>}
       </Section>
     )
   }
@@ -286,7 +286,7 @@ export function SectionsView({ block, component, selected, select }: {
       <TabList value={current?.id ?? ''} onChange={select} hasDivider isFullBleed>
         {block.sections.map(section => <Tab key={section.id} value={section.id} label={section.label} />)}
       </TabList>
-      {current !== undefined && <p className="iui-text">{current.text}</p>}
+      {current !== undefined && <p className="iui-text"><Inline text={current.text} /></p>}
     </Section>
   )
 }

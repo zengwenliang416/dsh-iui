@@ -2,6 +2,9 @@ import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cardHostScript, cardPage } from '../scripts/card-page.mjs'
 import type { CardState } from '../src/catalog/protocol.ts'
+import { BLOCK_FIELDS, INLINE_FIELDS } from '../src/catalog/schema.ts'
+import { BLOCK_TYPES, COMPONENTS } from '../src/catalog/spec.ts'
+import { BLOCK_GUIDES } from '../src/prompt.ts'
 
 declare global {
   interface Window { opened: string[]; states: CardState[] }
@@ -28,10 +31,12 @@ function card(blocks: readonly object[], components: readonly string[]) {
   return { spec: { blocks }, placements: components.map(component => ({ component, source: 'rules' })) }
 }
 
-async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }, language = 'en') {
-  page = await browser.newPage({ viewport })
+async function show(shown: ReturnType<typeof card>, viewport = { width: 800, height: 900 }, options: { reducedMotion?: 'reduce'; init?: () => void; language?: string } = {}) {
+  page = await browser.newPage({ viewport, reducedMotion: options.reducedMotion ?? 'no-preference' })
   page.setDefaultTimeout(5_000)
-  await page.setContent(cardPage(hostScript, [shown], 'light', 760, language))
+  if (options.init !== undefined) await page.addInitScript(options.init)
+  await page.route('http://card.test/', route => route.fulfill({ contentType: 'text/html', body: cardPage(hostScript, [shown], 'light', 760, options.language) }))
+  await page.goto('http://card.test/')
   await page.evaluate(() => {
     window.opened = []
     window.states = []
@@ -317,7 +322,7 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
       { type: 'comparison', attributes: [{ key: 'price', label: '价格', unit: '元' }, { key: 'note', label: '说明' }], items: [
         { name: '甲', values: { price: 12000.5, note: '2024 款' } }, { name: '乙', values: { price: 1500, note: '现货' } },
       ] },
-    ], ['sliders', 'stat-cards', 'table']), undefined, 'zh-CN')
+    ], ['sliders', 'stat-cards', 'table']), undefined, { language: 'zh-CN' })
     await frame.getByText('200,000 元').waitFor()
     await frame.getByText('140,000 元').waitFor()
     await frame.getByText('4,102.29 元').waitFor()
@@ -330,7 +335,7 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     const frame = await show(card([
       { type: 'notice', tone: 'info', text: '公式按等额本息计算。' },
       { type: 'notice', tone: 'warning', title: '注意利率', text: '利率按年计。' },
-    ], ['inline', 'inline']), undefined, 'zh-CN')
+    ], ['inline', 'inline']), undefined, { language: 'zh-CN' })
     const untitled = frame.getByText('公式按等额本息计算。')
     await untitled.waitFor()
     expect(await untitled.evaluate(line => line.textContent)).toBe('提示 公式按等额本息计算。')
@@ -348,4 +353,91 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     const { nodes } = await session.send('Accessibility.getFullAXTree')
     expect(nodes.filter(node => node.role?.value === 'Iframe').map(node => node.name?.value)).toEqual(['Three routes'])
   })
+
+
+  it('formats bold, inline code, and web links in a steps detail and a faq answer, and opens the links through the host', async () => {
+    const frame = await show(card([
+      { type: 'steps', steps: [{ title: 'Apply', detail: 'Bring **the passport**, run `visa --check`, then read [the rules](https://example.com/rules).' }] },
+      { type: 'faq', items: [{ question: 'What does it cost?', answer: 'Pay **80 EUR** by `card`, or see [the fees](http://example.com/fees).' }] },
+    ], ['numbered-list', 'list']))
+    for (const [text, bold, code, link] of [
+      ['Bring the passport, run visa --check, then read the rules.', 'the passport', 'visa --check', 'the rules'],
+      ['Pay 80 EUR by card, or see the fees.', '80 EUR', 'card', 'the fees'],
+    ] as const) {
+      const explanation = frame.getByText(text)
+      await explanation.waitFor()
+      expect(await explanation.locator('strong').allInnerTexts()).toEqual([bold])
+      expect(await explanation.locator('code').allInnerTexts()).toEqual([code])
+      expect(await explanation.getByRole('link').allInnerTexts()).toEqual([link])
+    }
+    await frame.getByRole('link', { name: 'the rules' }).click()
+    await frame.getByRole('link', { name: 'the fees' }).click()
+    await page.waitForFunction(() => window.opened.length === 2)
+    expect(await page.evaluate(() => window.opened)).toEqual(['https://example.com/rules', 'http://example.com/fees'])
+  })
+
+  it('shows raw HTML, links of other schemes, and other Markdown as the characters written', async () => {
+    const literals = [
+      '<b>x</b>', '<img src=x onerror=alert(1)>', '[run](javascript:alert(1))', '[page](data:text/html,<b>x</b>)', '[box](vbscript:msgbox(1))',
+      '[home](/settings)', '[mail](mailto:visa@example.com)', '![logo](https://example.com/logo.png)', '# Heading', '- item', '1. item',
+      '*italic* and _italic_', '***bold italic***', '**unclosed', 'unclosed `code', '** spaced **',
+    ]
+    const frame = await show(card([
+      { type: 'faq', items: literals.map((answer, index) => ({ question: `Question ${String(index)}`, answer })) },
+      { type: 'steps', steps: literals.map((detail, index) => ({ title: `Step ${String(index)}`, detail })) },
+    ], ['list', 'numbered-list']))
+    const shown = (selector: string) => frame.locator(selector).evaluateAll(elements => elements.map(element => ({ text: element.textContent, elements: element.childElementCount })))
+    await frame.getByText('Step 0').waitFor()
+    const expected = literals.map(text => ({ text, elements: 0 }))
+    expect(await shown('dd')).toEqual(expected)
+    expect(await shown('.iui-steps p.is-muted')).toEqual(expected)
+    expect(await frame.locator('b, img, a, strong, em, h1, ul').count()).toBe(0)
+  })
+
+  it('formats inline Markdown in exactly the text fields the schema declares, in every component', async () => {
+    interface FieldSchema { readonly type?: string; readonly enum?: unknown; readonly items?: FieldSchema; readonly properties?: Readonly<Record<string, FieldSchema>> }
+    const machineValues = new Set(['id', 'key', 'url', 'date', 'formula', 'correct', 'language', 'markdown'])
+    const markedFields = new Set<string>()
+    const mark = (type: string, value: unknown, properties: Readonly<Record<string, FieldSchema>>, prefix: string): Record<string, unknown> => {
+      const record = { ...value as Record<string, unknown> }
+      for (const [name, schema] of Object.entries(properties)) {
+        if (machineValues.has(name) || schema.enum !== undefined) continue
+        const field = `${type}:${prefix}${name}`
+        const marked = (text: unknown) => `${typeof text === 'string' ? text : 'Text'} **${field}**`
+        if (schema.type === 'string') {
+          markedFields.add(field)
+          record[name] = marked(record[name])
+        } else if (schema.items?.type === 'string') {
+          markedFields.add(field)
+          record[name] = ((record[name] as unknown[] | undefined) ?? ['Point']).map(marked)
+        } else if (schema.items?.properties !== undefined && Array.isArray(record[name])) {
+          record[name] = record[name].map(item => mark(type, item, schema.items?.properties ?? {}, `${prefix}${name}.`))
+        } else if (schema.properties !== undefined) {
+          record[name] = mark(type, record[name], schema.properties, `${prefix}${name}.`)
+        }
+      }
+      return record
+    }
+    const variants = BLOCK_TYPES.flatMap((type) => {
+      const block = mark(type, BLOCK_GUIDES[type].example, BLOCK_FIELDS[type] as Readonly<Record<string, FieldSchema>>, '')
+      return Object.keys(COMPONENTS[type]).map(component => ({ block, component }))
+    })
+    const selections = Object.fromEntries(variants.flatMap(({ block }, index) => block.type === 'choice' ? [[String(index), (block.options as { id: string }[])[0]?.id]] : []))
+    page = await browser.newPage({ viewport: { width: 800, height: 900 } })
+    page.setDefaultTimeout(5_000)
+    await page.addInitScript((state) => { localStorage.setItem('card-0', state) }, JSON.stringify({ selections, values: {}, checks: {} }))
+    const shown = card(variants.map(({ block }) => block), variants.map(({ component }) => component))
+    await page.route('http://card.test/', route => route.fulfill({ contentType: 'text/html', body: cardPage(hostScript, [shown], 'light') }))
+    await page.goto('http://card.test/')
+    const drawn = page.frameLocator('iframe').locator('.iui-card')
+    await expect.poll(() => drawn.evaluate(element => element.childElementCount)).toBe(variants.length)
+    const { text, bold } = await drawn.evaluate(element => ({ text: element.textContent, bold: [...element.querySelectorAll('strong')].map(strong => strong.textContent) }))
+    expect(text).not.toContain('This block could not be shown')
+    const rendering = (field: string) => bold.includes(field) ? text.includes(`**${field}**`) ? 'mixed' : 'inline' : 'plain'
+    const declared = new Set(Object.entries(INLINE_FIELDS).flatMap(([type, paths]) => paths.map(path => `${type}:${path}`)))
+    expect([...declared].filter(field => !markedFields.has(field))).toEqual([])
+    expect(Object.fromEntries([...markedFields].map(field => [field, rendering(field)])))
+      .toEqual(Object.fromEntries([...markedFields].map(field => [field, declared.has(field) ? 'inline' : 'plain'])))
+  })
+
 })

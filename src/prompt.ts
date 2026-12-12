@@ -1,7 +1,7 @@
 /** Model-visible text: the always-on section and the on-demand block guidance. */
 
 import { describeFields } from './catalog/fields-doc.ts'
-import { BLOCK_FIELDS, BLOCK_SUMMARIES } from './catalog/schema.ts'
+import { BLOCK_FIELDS, BLOCK_SUMMARIES, INLINE_FIELDS } from './catalog/schema.ts'
 import type { Block, BlockType } from './catalog/spec.ts'
 
 /** Always-on section: when to use a card; block fields come from `ui_reference`. */
@@ -148,7 +148,7 @@ export function blockReference(type: BlockType): string {
   const { guidance, example } = BLOCK_GUIDES[type]
   return [
     `## ${type}: ${BLOCK_SUMMARIES[type]}`,
-    describeFields(BLOCK_FIELDS[type]),
+    describeFields(BLOCK_FIELDS[type], INLINE_FIELDS[type]),
     guidance,
     `Example: ${JSON.stringify(example)}`,
   ].join('\n')

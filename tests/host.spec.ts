@@ -220,6 +220,15 @@ describe('block reference', () => {
     expect(blockReference('notice')).toContain('- tone ("info" | "success" | "warning" | "danger", required)')
   })
 
+  it('marks the fields that render inline Markdown and explains the subset only for blocks that have them', () => {
+    expect(blockReference('steps')).toContain('  - detail (string, inline Markdown): What happens in this step')
+    expect(blockReference('faq')).toContain('  - answer (string, inline Markdown, required): Answer')
+    expect(blockReference('summary')).toContain('- highlights (string[], inline Markdown): Up to a few supporting points')
+    expect(blockReference('steps')).toContain('accept **bold**, `inline code`, and [text](https://…) links')
+    expect(blockReference('quote')).not.toContain('inline Markdown')
+    expect(blockReference('steps')).not.toContain('- title (string, inline Markdown')
+  })
+
   it('rejects unknown block types and invalid fields with their path', () => {
     const errors = validateSpec({ blocks: [{ type: 'carousel' }, { type: 'steps', steps: [{ detail: 'x' }] }, { type: 'notice', tone: 'loud', text: 'x' }] })
     expect(errors[0]).toBe(`blocks[0].type must be one of ${BLOCK_TYPES.join(', ')}`)

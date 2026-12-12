@@ -17,6 +17,31 @@ export function formatValue(value: string | number, locale: string, unit?: strin
   return unit === undefined ? text : `${text} ${unit}`
 }
 
+const INLINE_MARKUP = /`([^`]+)`|(?<!\*)\*\*(?![\s*])(.+?)(?<![\s*])\*\*(?!\*)|(?<!!)\[([^[\]]+)\]\((https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\)/gi
+
+/**
+ * Model-written text with inline Markdown: `**bold**`, `` `code` ``, and `[text](https://…)` links, built as elements.
+ * Everything else, raw HTML and links of other schemes included, shows as the characters written.
+ * @param props - The text.
+ * @returns The text with its marked spans formatted.
+ */
+export function Inline({ text }: { text: string }): ReactNode {
+  const nodes: ReactNode[] = []
+  let end = 0
+  for (const match of text.matchAll(INLINE_MARKUP)) {
+    const [whole, code, bold, label, url] = match
+    const node = code !== undefined ? <code key={match.index} className="iui-inline-code">{code}</code>
+      : bold !== undefined ? <strong key={match.index}><Inline text={bold} /></strong>
+      : url !== undefined && URL.canParse(url) ? <a key={match.index} className="iui-inline-link" href={url}>{label}</a>
+      : null
+    if (node === null) continue
+    nodes.push(text.slice(end, match.index), node)
+    end = match.index + whole.length
+  }
+  nodes.push(text.slice(end))
+  return nodes
+}
+
 /**
  * One block of the card: its heading row, then its content. Content marked `iui-flush` ends the block and runs to its side and bottom edges.
  * @param props - Optional title, optional content at the end of the heading row, whether the block sits on the band color, and the content.

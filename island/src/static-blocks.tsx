@@ -2,15 +2,15 @@
 
 import { CodeBlock, VisuallyHidden } from '@astryxdesign/core'
 import type { CodeBlockSpec, NoticeBlock, QuoteBlock, SummaryBlock, TagsBlock } from '../../src/catalog/spec.ts'
-import { Icon, Mark, Section, useCopy } from './shared.tsx'
+import { Icon, Inline, Mark, Section, useCopy } from './shared.tsx'
 
 /** Summary as an emphasized callout or plain text, with its highlights listed below. */
 export function SummaryView({ block, component }: { block: SummaryBlock; component: string }) {
   const points = block.highlights ?? []
   return (
     <Section title={block.title}>
-      <p className={component === 'callout' ? 'iui-text is-lead' : 'iui-text'}>{block.text}</p>
-      {points.length > 0 && <ul className="iui-points">{points.map(point => <li key={point}>{point}</li>)}</ul>}
+      <p className={component === 'callout' ? 'iui-text is-lead' : 'iui-text'}><Inline text={block.text} /></p>
+      {points.length > 0 && <ul className="iui-points">{points.map(point => <li key={point}><Inline text={point} /></li>)}</ul>}
     </Section>
   )
 }
@@ -26,8 +26,8 @@ export function NoticeView({ block, component }: { block: NoticeBlock; component
         <div className={`iui-banner is-${block.tone}`}>
           <Icon name={NOTICE_ICON[block.tone]} />
           <div>
-            <p className="iui-text is-strong">{block.title ?? block.text}</p>
-            {block.title !== undefined && <p className="iui-text is-muted">{block.text}</p>}
+            <p className="iui-text is-strong">{block.title ?? <Inline text={block.text} />}</p>
+            {block.title !== undefined && <p className="iui-text is-muted"><Inline text={block.text} /></p>}
           </div>
         </div>
       </Section>
@@ -35,7 +35,7 @@ export function NoticeView({ block, component }: { block: NoticeBlock; component
   }
   return (
     <Section>
-      <p className="iui-text"><Mark tone={block.tone}>{block.title ?? <VisuallyHidden>{copy.tones[block.tone]}</VisuallyHidden>}</Mark> {block.text}</p>
+      <p className="iui-text"><Mark tone={block.tone}>{block.title ?? <VisuallyHidden>{copy.tones[block.tone]}</VisuallyHidden>}</Mark> <Inline text={block.text} /></p>
     </Section>
   )
 }

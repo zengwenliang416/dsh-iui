@@ -53,14 +53,15 @@ export interface CardFrameProps {
 }
 
 /**
- * Render one decided card in its sandboxed frame.
+ * Render one card in its sandboxed frame. A frame that reloads, for example when Chat moves it, gets the card
+ * again and keeps its height until the renderer reports a positive one.
  * @param props - Card, theme, and state key.
  * @returns The frame sized to its content; its height eases to each new size unless the reader asked for reduced motion.
  */
 export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
-  const [ready, setReady] = useState(false)
+  const [readyCount, setReadyCount] = useState(0)
   const isMotionReduced = useSyncExternalStore(onReducedMotionChange, () => window.matchMedia(REDUCED_MOTION).matches)
   const state = useRef<CardState>(loadState(storageKey) ?? EMPTY_STATE)
   const message = useMemo(() => ({ kind: 'dsh-iui:render', card, theme, language: document.documentElement.lang || navigator.language }) as const, [card, theme])
@@ -69,8 +70,8 @@ export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
     const onMessage = (event: MessageEvent<unknown>) => {
       if (event.source === null || event.source !== frame.current?.contentWindow) return
       const data = event.data as Partial<FrameMessage> | null
-      if (data?.kind === 'dsh-iui:ready') setReady(true)
-      else if (data?.kind === 'dsh-iui:height' && typeof data.height === 'number' && Number.isFinite(data.height)) {
+      if (data?.kind === 'dsh-iui:ready') setReadyCount(count => count + 1)
+      else if (data?.kind === 'dsh-iui:height' && typeof data.height === 'number' && Number.isFinite(data.height) && data.height > 0) {
         setHeight(Math.min(Math.max(Math.ceil(data.height), 40), MAX_FRAME_HEIGHT))
       } else if (data?.kind === 'dsh-iui:state' && data.state !== undefined) {
         state.current = data.state
@@ -84,11 +85,11 @@ export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
   }, [storageKey])
 
   useEffect(() => {
-    if (!ready) return
+    if (readyCount === 0) return
     const render: RenderMessage = { ...message, state: state.current }
     // The opaque-origin frame has no addressable origin, so the target is '*'; only this frame's window receives it.
     frame.current?.contentWindow?.postMessage(render, '*')
-  }, [ready, message])
+  }, [readyCount, message])
 
   return (
     <iframe

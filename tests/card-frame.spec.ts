@@ -500,6 +500,22 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     expect(await enteringParts()).toBe(0)
   })
 
+  it('fades in only the block whose component changed when the host sends the card again with other components', async () => {
+    const blocks = [
+      { type: 'summary', text: 'Before the exam.' },
+      { type: 'steps', steps: [{ title: 'Read the inode' }, { title: 'Read block 90' }] },
+    ]
+    const frame = await show(card(blocks, ['callout', 'stepper']), undefined, { init: recordMotion })
+    const drawn = frame.locator('.iui-card')
+    await expect.poll(() => drawn.evaluate(element => [...element.children].filter(part => window.motion.entered.includes(part)).length)).toBe(2)
+    await drawn.evaluate((element) => { for (const part of element.children) part.setAttribute('data-before', '') })
+    await page.evaluate((sent) => {
+      document.querySelector('iframe')?.contentWindow?.postMessage({ kind: 'dsh-iui:render', card: sent, state: { selections: {}, values: {}, checks: {} }, theme: { mode: 'light' }, language: 'en' }, '*')
+    }, card(blocks, ['callout', 'numbered-list']))
+    await expect.poll(() => drawn.evaluate(element => [...element.children].map(part => part.hasAttribute('data-before')))).toEqual([true, false])
+    await expect.poll(() => drawn.evaluate(element => [...element.children].map(part => window.motion.entered.filter(entered => entered === part).length))).toEqual([1, 1])
+  })
+
   it('shows the card without a fade or a height transition when the reader asks for reduced motion', async () => {
     const frame = await show(card([
       { type: 'summary', text: 'A calm card.' },

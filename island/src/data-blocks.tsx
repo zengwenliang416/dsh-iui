@@ -6,7 +6,7 @@ import type { ChartBlock, ComparisonBlock, MetricsBlock } from '../../src/catalo
 import { columns, formatValue, Meter, Section } from './shared.tsx'
 
 function isNumeric(value: unknown): boolean {
-  return typeof value === 'number' || (typeof value === 'string' && /^[-+−≈~]?\s?[\d,.]+\s?%?$/.test(value.trim()))
+  return typeof value === 'number' || (typeof value === 'string' && /^[-+−≈~]?\s?[\d,.]+(?:\s?[-–—~～]\s?[\d,.]+)?\s?%?$/.test(value.trim()))
 }
 
 function numeric(flag: boolean): { className?: string } {
@@ -33,12 +33,15 @@ function ComparisonTable({ block }: { block: ComparisonBlock }) {
             </tr>
           </thead>
           <tbody>
-            {block.attributes.map(attribute => (
-              <tr key={attribute.key}>
-                <th scope="row"><span className="iui-row-label">{attributeHead(attribute)}</span></th>
-                {block.items.map(item => <td key={item.name} {...numeric(isNumeric(item.values[attribute.key]))}>{cell(item.values[attribute.key])}</td>)}
-              </tr>
-            ))}
+            {block.attributes.map((attribute) => {
+              const numericRow = block.items.every(item => isNumeric(item.values[attribute.key]))
+              return (
+                <tr key={attribute.key}>
+                  <th scope="row"><span className="iui-row-label">{attributeHead(attribute)}</span></th>
+                  {block.items.map(item => <td key={item.name} {...numeric(numericRow)}>{cell(item.values[attribute.key])}</td>)}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

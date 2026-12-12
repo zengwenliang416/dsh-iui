@@ -283,4 +283,25 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     await expect.poll(() => frame.getByRole('rowheader').allInnerTexts()).toEqual(['Price CNY', 'Zoom', 'Network', 'Service'])
     await expect.poll(() => frame.getByRole('row', { name: /^Zoom/ }).getByRole('cell').allInnerTexts()).toEqual(['2x crop', '5x optical'])
   })
+
+  it('right-aligns a transposed row whose values are all numbers or ranges and left-aligns a row with text', async () => {
+    const frame = await show(card([{
+      type: 'comparison',
+      attributes: [
+        { key: 'year', label: 'First year', unit: 'CNY' }, { key: 'daily', label: 'Daily', unit: 'min' }, { key: 'clean', label: 'Cleaning', unit: 'min' },
+        { key: 'learn', label: 'Learning' }, { key: 'cup', label: 'Per cup' },
+      ],
+      items: [
+        { name: 'Capsule', values: { year: '900–1500', daily: 1, clean: 0.5, learn: 'None', cup: '1.5 (compatible) – 4 (original)' } },
+        { name: 'Pour-over', values: { year: '600-900', daily: '4–6', clean: '1 ~ 2', learn: '2 weeks', cup: 3 } },
+        { name: 'Espresso', values: { year: '1500—2500', daily: '8–12', clean: '3–5', learn: '1–2 months', cup: '2–3' } },
+      ],
+    }], ['table']))
+    const alignment = (row: RegExp) => frame.getByRole('row', { name: row }).getByRole('cell').evaluateAll(cells => cells.map(cell => getComputedStyle(cell).textAlign))
+    await expect.poll(() => alignment(/^First year/)).toEqual(['end', 'end', 'end'])
+    expect(await alignment(/^Daily/)).toEqual(['end', 'end', 'end'])
+    expect(await alignment(/^Cleaning/)).toEqual(['end', 'end', 'end'])
+    expect(await alignment(/^Learning/)).toEqual(['start', 'start', 'start'])
+    expect(await alignment(/^Per cup/)).toEqual(['start', 'start', 'start'])
+  })
 })

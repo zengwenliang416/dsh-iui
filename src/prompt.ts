@@ -1,13 +1,14 @@
 /** Model-visible text: the always-on section and the on-demand block guidance. */
 
 import { describeFields } from './catalog/fields-doc.ts'
-import { BLOCK_FIELDS, BLOCK_SUMMARIES } from './catalog/schema.ts'
+import { BLOCK_FIELDS, BLOCK_SUMMARIES, INLINE_FIELDS } from './catalog/schema.ts'
 import type { Block, BlockType } from './catalog/spec.ts'
 
 /** Always-on section: when to use a card; block fields come from `ui_reference`. */
 export const IUI_SECTION = [
   'When an answer gains from exploration, such as comparing options across the same attributes, choosing between alternatives that each need an explanation, or calculating from numbers the user gave, also call render_ui with content blocks; the user sees an interactive card under your reply and the host decides how each block is shown.',
   'Keep plain text for simple replies, use only facts from the conversation or verified sources, and still state the key result in your text.',
+  'When the facts come from a web search, name concrete items in the card, such as models with their prices and dates rather than price ranges, and add a sources block with the pages you used; keep the conclusion in your text.',
   'Before the first card in a conversation, call ui_reference for the block types you plan to use.',
 ].join(' ')
 
@@ -23,7 +24,7 @@ export const BLOCK_GUIDES: Record<BlockType, Guide> = {
     example: { type: 'summary', text: 'Two 20-minute sessions suit a schedule with few but longer free slots.', highlights: ['Same 40 minutes per week', 'Fewer context switches'] },
   },
   notice: {
-    guidance: 'Use for a caveat, risk, or verified result the reader must not miss; pick the tone that matches its severity.',
+    guidance: 'Use for one caveat, risk, or verified result the reader must not miss, in a sentence or two; pick the tone that matches its severity. Put a group of facts in a comparison or a text block list instead.',
     example: { type: 'notice', tone: 'warning', text: 'These estimates assume every session starts on time.' },
   },
   comparison: {
@@ -35,10 +36,10 @@ export const BLOCK_GUIDES: Record<BlockType, Guide> = {
     },
   },
   choice: {
-    guidance: 'Use for discrete alternatives such as plans or quiz answers, rather than a calculator input. Each detail explains that option on its own; for a quiz, set correct and write each detail as feedback.',
+    guidance: 'Use for discrete alternatives such as plans or quiz answers, rather than a calculator input. Each detail explains that option on its own; for a quiz, set correct and give the reason in each detail without restating right or wrong, because the card marks the verdict and shows the correct option.',
     example: {
       type: 'choice', prompt: 'Which index level holds logical block 261?', correct: 'single',
-      options: [{ id: 'direct', label: 'Direct', detail: 'Direct entries cover blocks 0 to 4 only.' }, { id: 'single', label: 'Single indirect', detail: 'Correct: 5 + 256 = 261 starts the second single-indirect block.' }],
+      options: [{ id: 'direct', label: 'Direct', detail: 'Direct entries cover blocks 0 to 4 only.' }, { id: 'single', label: 'Single indirect', detail: 'Blocks 5 to 260 fill the first single-indirect block, so 5 + 256 = 261 starts the second.' }],
     },
   },
   calculator: {
@@ -147,7 +148,7 @@ export function blockReference(type: BlockType): string {
   const { guidance, example } = BLOCK_GUIDES[type]
   return [
     `## ${type}: ${BLOCK_SUMMARIES[type]}`,
-    describeFields(BLOCK_FIELDS[type]),
+    describeFields(BLOCK_FIELDS[type], INLINE_FIELDS[type]),
     guidance,
     `Example: ${JSON.stringify(example)}`,
   ].join('\n')

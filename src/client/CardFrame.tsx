@@ -6,7 +6,7 @@
  * messages are accepted only from this frame's own window.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CardState, FrameMessage, FrameTheme, RenderMessage } from '../catalog/protocol.ts'
 import { EMPTY_STATE, MAX_FRAME_HEIGHT } from '../catalog/protocol.ts'
 import type { ResolvedCard } from '../catalog/spec.ts'
@@ -36,6 +36,14 @@ function openWebAddress(url: string): void {
   if (protocol === 'http:' || protocol === 'https:') window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+function onReducedMotionChange(notify: () => void): () => void {
+  const query = window.matchMedia(REDUCED_MOTION)
+  query.addEventListener('change', notify)
+  return () => { query.removeEventListener('change', notify) }
+}
+
 /** Props of one card frame. */
 export interface CardFrameProps {
   readonly card: ResolvedCard
@@ -47,12 +55,13 @@ export interface CardFrameProps {
 /**
  * Render one decided card in its sandboxed frame.
  * @param props - Card, theme, and state key.
- * @returns The frame sized to its content.
+ * @returns The frame sized to its content; its height eases to each new size unless the reader asked for reduced motion.
  */
 export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
   const [ready, setReady] = useState(false)
+  const isMotionReduced = useSyncExternalStore(onReducedMotionChange, () => window.matchMedia(REDUCED_MOTION).matches)
   const state = useRef<CardState>(loadState(storageKey) ?? EMPTY_STATE)
   const message = useMemo(() => ({ kind: 'dsh-iui:render', card, theme, language: document.documentElement.lang || navigator.language }) as const, [card, theme])
 
@@ -84,11 +93,11 @@ export function CardFrame({ card, theme, storageKey }: CardFrameProps) {
   return (
     <iframe
       ref={frame}
-      title={card.spec.title ?? 'Interactive card'}
+      aria-label={card.spec.title ?? 'Interactive card'}
       sandbox="allow-scripts"
       srcDoc={SRCDOC}
       data-dsh-iui-card=""
-      style={{ width: '100%', height, border: 0, display: 'block', colorScheme: theme.mode }}
+      style={{ width: '100%', height, border: 0, display: 'block', colorScheme: theme.mode, ...isMotionReduced ? {} : { transition: 'height 240ms cubic-bezier(0.2, 0, 0, 1)' } }}
     />
   )
 }

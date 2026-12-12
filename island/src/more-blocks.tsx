@@ -12,7 +12,7 @@ import type {
   CalendarBlock, GalleryBlock, GlossaryBlock, PeopleBlock, ShortcutsBlock, SourcesBlock, StatusBlock, TextBlock,
   TimelineBlock, TimerBlock, TreeBlock, TreeNode,
 } from '../../src/catalog/spec.ts'
-import { columns, Icon, Mark, Meter, openLink, Section, useCopy } from './shared.tsx'
+import { columns, Icon, Inline, Mark, Meter, openLink, Section, useCopy } from './shared.tsx'
 
 /** Markdown explanation; links open outside the card. */
 export function TextView({ block, component }: { block: TextBlock; component: string }) {
@@ -35,7 +35,7 @@ export function TimelineView({ block, component }: { block: TimelineBlock; compo
             <li key={index}>
               <p className="iui-note">{event.date}</p>
               <p className="iui-text is-strong">{event.title}</p>
-              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+              {event.detail !== undefined && <p className="iui-text is-muted"><Inline text={event.detail} /></p>}
             </li>
           ))}
         </ol>
@@ -50,7 +50,7 @@ export function TimelineView({ block, component }: { block: TimelineBlock; compo
             <span className="iui-row-lead iui-note">{event.date}</span>
             <div className="iui-row-main">
               <p className="iui-text is-strong">{event.title}</p>
-              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+              {event.detail !== undefined && <p className="iui-text is-muted"><Inline text={event.detail} /></p>}
             </div>
           </li>
         ))}
@@ -100,7 +100,7 @@ function GalleryItem({ item }: { item: GalleryBlock['items'][number] }) {
     <>
       {item.tag !== undefined && <p><span className="iui-tag">{item.tag}</span></p>}
       <p className="iui-text is-strong">{item.title}</p>
-      <p className="iui-text is-muted">{item.text}</p>
+      <p className="iui-text is-muted"><Inline text={item.text} /></p>
     </>
   )
 }
@@ -169,7 +169,7 @@ export function GlossaryView({ block, component }: { block: GlossaryBlock; compo
           {block.terms.map(term => (
             <li key={term.term}>
               <span className="iui-text is-strong">{term.term}</span>
-              <InfoTip label={term.term} content={term.definition} size="sm" />
+              <InfoTip label={term.term} content={<Inline text={term.definition} />} size="sm" />
             </li>
           ))}
         </ul>
@@ -182,7 +182,7 @@ export function GlossaryView({ block, component }: { block: GlossaryBlock; compo
         {block.terms.map(term => (
           <div key={term.term} className={component === 'metadata' ? 'iui-row is-pair' : 'iui-row is-stacked'}>
             <dt className={component === 'metadata' ? undefined : 'iui-text is-strong'}>{term.term}</dt>
-            <dd className={component === 'metadata' ? undefined : 'iui-text is-muted'}>{term.definition}</dd>
+            <dd className={component === 'metadata' ? undefined : 'iui-text is-muted'}><Inline text={term.definition} /></dd>
           </div>
         ))}
       </dl>
@@ -267,7 +267,7 @@ export function StatusView({ block, component }: { block: StatusBlock; component
           {block.items.map(item => (
             <li key={item.label}>
               <span className={`iui-dot is-${STATE_TONE[item.state]}${item.state === 'pending' ? ' is-pulsing' : ''}`} role="img" aria-label={copy.states[item.state]} />
-              <span className="iui-text">{item.label}{item.note !== undefined && <span className="iui-text is-muted"> · {item.note}</span>}</span>
+              <span className="iui-text">{item.label}{item.note !== undefined && <span className="iui-text is-muted"> · <Inline text={item.note} /></span>}</span>
             </li>
           ))}
         </ul>
@@ -281,7 +281,7 @@ export function StatusView({ block, component }: { block: StatusBlock; component
           <li key={item.label} className="iui-row">
             <div className="iui-row-main">
               <p className="iui-text is-strong">{item.label}</p>
-              {item.note !== undefined && <p className="iui-text is-muted">{item.note}</p>}
+              {item.note !== undefined && <p className="iui-text is-muted"><Inline text={item.note} /></p>}
             </div>
             <span className="iui-row-trail"><Mark tone={STATE_TONE[item.state]}>{copy.states[item.state]}</Mark></span>
           </li>
@@ -405,7 +405,7 @@ export function CalendarView({ block, component, selected, select }: {
                 {byDay(day).map(event => (
                   <li key={event.title}>
                     <span className="iui-text is-strong">{event.title}</span>
-                    {event.detail !== undefined && <span className="iui-text is-muted"> — {event.detail}</span>}
+                    {event.detail !== undefined && <span className="iui-text is-muted"> — <Inline text={event.detail} /></span>}
                   </li>
                 ))}
               </ul>
@@ -428,7 +428,7 @@ export function CalendarView({ block, component, selected, select }: {
           {day === undefined ? null : byDay(day).map(event => (
             <div key={event.title}>
               <p className="iui-text is-strong">{event.title}</p>
-              {event.detail !== undefined && <p className="iui-text is-muted">{event.detail}</p>}
+              {event.detail !== undefined && <p className="iui-text is-muted"><Inline text={event.detail} /></p>}
             </div>
           ))}
         </div>

@@ -52,7 +52,8 @@ for (const [index, { label }] of variants.entries()) {
     await frame.getByText(label, { exact: true }).waitFor({ timeout: 30_000 })
     await frame.waitForFunction(() => {
       const root = document.getElementById('root')
-      return innerHeight === Math.max(Math.ceil(root.getBoundingClientRect().height), root.scrollHeight)
+      const isEntering = document.getAnimations().some(animation => animation.effect?.target?.parentElement?.classList.contains('iui-card'))
+      return !isEntering && innerHeight === Math.max(Math.ceil(root.getBoundingClientRect().height), root.scrollHeight)
     }, undefined, { polling: 100, timeout: 30_000 })
   } catch (error) {
     missing.push(`${label}: ${String(error).split('\n')[0]}`)

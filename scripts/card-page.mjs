@@ -29,11 +29,12 @@ export async function cardHostScript() {
  * @param cards - `{ spec, placements }` values as stored in render_ui results.
  * @param mode - `light` or `dark`.
  * @param width - Width of the column the frames fill, in CSS pixels.
+ * @param language - Page language tag, which the frame passes to the card as the host UI language.
  * @returns The page HTML, on the page background of DeepSeek Harness Chat.
  */
-export function cardPage(hostScript, cards, mode, width = 760) {
+export function cardPage(hostScript, cards, mode, width = 760, language = 'en') {
   return [
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body data-mode="${mode}" style="margin:0;padding:24px;background:${mode === 'dark' ? 'rgb(21,21,23)' : 'rgb(255,255,255)'}">`,
+    `<!doctype html><html lang="${language}"><head><meta charset="utf-8"></head><body data-mode="${mode}" style="margin:0;padding:24px;background:${mode === 'dark' ? 'rgb(21,21,23)' : 'rgb(255,255,255)'}">`,
     `<div id="host" style="width:${String(width)}px;display:grid;gap:12px"></div>`,
     `<script type="application/json" id="cards">${JSON.stringify(cards).replaceAll('<', '\\u003c')}</script>`,
     `<script>${hostScript.replaceAll('</script', '<\\/script')}</script>`,

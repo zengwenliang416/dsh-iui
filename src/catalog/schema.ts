@@ -36,7 +36,7 @@ export const BLOCK_FIELDS = {
     }), 'Compared attributes; each item has a value for every key')),
     items: required(list(object({
       name: required(text('Item name')),
-      values: required({ type: 'object', additionalProperties: true, description: 'Value per attribute key: a number or short text' }),
+      values: required({ type: 'object', additionalProperties: true, description: 'Value per attribute key: a number or short text; write years and codes as text' }),
       note: text('Optional remark about this item'),
     }), 'Compared items')),
   },
@@ -79,7 +79,7 @@ export const BLOCK_FIELDS = {
     ...title,
     metrics: required(list(object({
       label: required(text('Metric name')),
-      value: required(scalar('The figure')),
+      value: required(scalar('The figure; write a year or a code as text')),
       unit: text('Unit shown with the value'),
       max: { type: 'number', description: 'Whole the value is a share of, such as 100 for a percentage' },
       note: text('Short context for the figure'),
@@ -205,6 +205,31 @@ export const BLOCK_FIELDS = {
     }), 'One to forty entries')),
   },
 } as const satisfies Record<BlockType, Record<string, unknown>>
+
+type StringFieldPath<F> = {
+  [K in keyof F & string]: F[K] extends { readonly type: 'string' } | { readonly items: { readonly type: 'string' } } ? K
+    : F[K] extends { readonly items: { readonly properties: infer P } } ? `${K}.${StringFieldPath<P>}`
+    : never
+}[keyof F & string]
+
+/**
+ * Text fields that render inline Markdown (bold, inline code, and http or https links), as dotted paths through list items.
+ * `ui_reference` marks them and the renderer formats exactly these; every other text field shows as typed.
+ */
+export const INLINE_FIELDS: { readonly [T in BlockType]?: readonly StringFieldPath<(typeof BLOCK_FIELDS)[T]>[] } = {
+  summary: ['text', 'highlights'],
+  notice: ['text'],
+  choice: ['options.detail'],
+  steps: ['steps.detail'],
+  checklist: ['items.detail'],
+  faq: ['items.answer'],
+  sections: ['sections.text'],
+  timeline: ['events.detail'],
+  calendar: ['events.detail'],
+  gallery: ['items.text'],
+  glossary: ['terms.definition'],
+  status: ['items.note'],
+}
 
 /** One line per block type, shown with the always-visible `type` field. */
 export const BLOCK_SUMMARIES: Record<BlockType, string> = {

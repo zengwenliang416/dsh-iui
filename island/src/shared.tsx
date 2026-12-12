@@ -4,15 +4,42 @@ import { createContext, useContext, type CSSProperties, type ReactNode } from 'r
 import type { FrameMessage } from '../../src/catalog/protocol.ts'
 
 /**
- * Format a value with its optional unit.
+ * Format a value with its optional unit; numbers get the locale's digit grouping.
  * @param value - Number or text.
+ * @param locale - Locale of the card, such as zh-CN or en.
  * @param unit - Unit appended after a space.
  * @param decimals - Fixed decimals for numbers; integers default to none and others to one.
  * @returns Display text.
  */
-export function formatValue(value: string | number, unit?: string, decimals?: number): string {
-  const text = typeof value === 'number' ? value.toFixed(decimals ?? (Number.isInteger(value) ? 0 : 1)) : value
+export function formatValue(value: string | number, locale: string, unit?: string, decimals?: number): string {
+  const digits = decimals ?? (Number.isInteger(value) ? 0 : 1)
+  const text = typeof value === 'number' ? value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : value
   return unit === undefined ? text : `${text} ${unit}`
+}
+
+const INLINE_MARKUP = /`([^`]+)`|(?<!\*)\*\*(?![\s*])(.+?)(?<![\s*])\*\*(?!\*)|(?<!!)\[([^[\]]+)\]\((https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\)/gi
+
+/**
+ * Model-written text with inline Markdown: `**bold**`, `` `code` ``, and `[text](https://…)` links, built as elements.
+ * Everything else, raw HTML and links of other schemes included, shows as the characters written.
+ * @param props - The text.
+ * @returns The text with its marked spans formatted.
+ */
+export function Inline({ text }: { text: string }): ReactNode {
+  const nodes: ReactNode[] = []
+  let end = 0
+  for (const match of text.matchAll(INLINE_MARKUP)) {
+    const [whole, code, bold, label, url] = match
+    const node = code !== undefined ? <code key={match.index} className="iui-inline-code">{code}</code>
+      : bold !== undefined ? <strong key={match.index}><Inline text={bold} /></strong>
+      : url !== undefined && URL.canParse(url) ? <a key={match.index} className="iui-inline-link" href={url}>{label}</a>
+      : null
+    if (node === null) continue
+    nodes.push(text.slice(end, match.index), node)
+    end = match.index + whole.length
+  }
+  nodes.push(text.slice(end))
+  return nodes
 }
 
 /**
@@ -96,17 +123,19 @@ export function Meter({ value, max, label, isData = false }: { value: number; ma
 const COPY = {
   zh: {
     locale: 'zh-CN',
-    correct: '正确', incorrect: '再想想', chooseSection: '选择查看的内容', keys: '快捷键', action: '作用',
+    correct: '正确', incorrect: '再想想', answer: '正确答案', chooseSection: '选择查看的内容', keys: '快捷键', action: '作用',
     start: '开始', pause: '暂停', resume: '继续', reset: '重置', timeUp: '时间到', chooseDay: '选择日期',
     blockFailed: '这个块无法显示', done: '已完成',
     states: { ok: '正常', warning: '注意', error: '异常', pending: '进行中', info: '信息' },
+    tones: { info: '提示', success: '成功', warning: '注意', danger: '警告' },
   },
   en: {
     locale: 'en',
-    correct: 'Correct', incorrect: 'Not quite', chooseSection: 'Choose a section', keys: 'Keys', action: 'Action',
+    correct: 'Correct', incorrect: 'Not quite', answer: 'Correct answer', chooseSection: 'Choose a section', keys: 'Keys', action: 'Action',
     start: 'Start', pause: 'Pause', resume: 'Resume', reset: 'Reset', timeUp: 'Time is up', chooseDay: 'Choose a day',
     blockFailed: 'This block could not be shown', done: 'done',
     states: { ok: 'OK', warning: 'Warning', error: 'Error', pending: 'In progress', info: 'Info' },
+    tones: { info: 'Note', success: 'Success', warning: 'Warning', danger: 'Danger' },
   },
 } as const
 

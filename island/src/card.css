@@ -14,6 +14,18 @@
 @supports (corner-shape: superellipse(1.5)) {
   .iui-card, .iui-tag { corner-shape: superellipse(1.5); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .iui-card > * { animation: iui-enter 240ms var(--ease-entrance) backwards; }
+  .iui-card > :nth-child(2) { animation-delay: 40ms; }
+  .iui-card > :nth-child(3) { animation-delay: 80ms; }
+  .iui-card > :nth-child(4) { animation-delay: 120ms; }
+  .iui-card > :nth-child(n + 5) { animation-delay: 160ms; }
+}
+@keyframes iui-enter { from { opacity: 0; transform: translateY(4px); } }
+.iui-card strong { font-weight: var(--font-weight-semibold); }
+.iui-inline-code { padding: 1px 4px; border-radius: 4px; background: var(--color-track); font-family: var(--font-family-code); font-size: 0.92em; }
+.iui-inline-link { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 2px; }
+.iui-inline-link:focus-visible { outline: 2px solid var(--focus-outline-color); outline-offset: 2px; border-radius: 2px; }
 .iui-card-title {
   margin: 0;
   padding: 16px var(--iui-pad) 0;
@@ -143,7 +155,7 @@
 .iui-task.is-checked > .iui-tick { border-color: var(--color-accent); background: var(--color-accent); }
 .iui-task.is-checked > .is-strong { color: var(--color-text-secondary); text-decoration: line-through; }
 .iui-check { background-color: transparent; }
-.iui-feedback { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.iui-feedback, .iui-answer { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 
 .iui-count { margin-inline-end: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .iui-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: iui-step; }

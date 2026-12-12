@@ -1,5 +1,12 @@
 # dsh-iui
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo-cover.png">
+  <img src="docs/demo.gif" width="720" alt="在 DeepSeek Harness 里问几个日常问题，模型把回答整理成卡片：咖啡机对比表、可拖动的车贷计算器、驾照小测、露营清单和办护照流程">
+</picture>
+
+录自 DeepSeek Harness 桌面版，剪掉了等模型回答的时间。提问时没有提卡片，出哪种卡片由模型自己决定；拖动、选择和勾选都是在卡片上实际操作的。系统开启“减少动态效果”时，这里显示静态截图。
+
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的智能界面（Intelligent UI）插件。模型回答时，可以额外给出结构化的内容块（content block），插件把它们渲染成回复下方的交互卡片。每个内容块具体用哪种组件展示，由规则决定；配置了 [TypeSafe Jev](https://typesafe.ai) 后改由 Jev 决定。
 
 这是一个纯插件，不修改 DSH 源码。

@@ -13,7 +13,7 @@ interface Motion {
 }
 
 declare global {
-  interface Window { opened: string[]; states: CardState[]; motion: Motion }
+  interface Window { opened: string[]; states: CardState[]; motion: Motion; showCards: (cards: readonly object[]) => void }
 }
 
 let hostScript: string
@@ -514,6 +514,68 @@ describe('card frame in Chromium', { timeout: 20_000 }, () => {
     }, card(blocks, ['callout', 'numbered-list']))
     await expect.poll(() => drawn.evaluate(element => [...element.children].map(part => part.hasAttribute('data-before')))).toEqual([true, false])
     await expect.poll(() => drawn.evaluate(element => [...element.children].map(part => window.motion.entered.filter(entered => entered === part).length))).toEqual([1, 1])
+  })
+
+  const frameHeight = () => page.locator('iframe').evaluate(element => Number.parseFloat(element.style.height))
+  const settledHeight = async (frame: Awaited<ReturnType<typeof show>>) => {
+    const root = frame.locator('#root')
+    await expect.poll(async () => await frameHeight() === await root.evaluate(element => Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight)), { timeout: 10_000 }).toBe(true)
+    return frameHeight()
+  }
+  const reloadTall = card([
+    { type: 'summary', text: 'A card taller than the floor.' },
+    { type: 'steps', steps: [{ title: 'Read the inode' }, { title: 'Read block 90' }, { title: 'Read block 58' }] },
+  ], ['callout', 'numbered-list'])
+
+  it('draws a growing card in one frame document: the title, each new block, then the decided components', async () => {
+    const blocks = [
+      { type: 'summary', text: 'Before the exam.' },
+      { type: 'steps', steps: [{ title: 'Read the inode' }, { title: 'Read block 90' }] },
+    ]
+    const growing = (count: number, components: readonly string[]) => ({ spec: { title: 'Exam plan', blocks: blocks.slice(0, count) }, placements: components.map(component => ({ component, source: 'rules' })) })
+    const frame = await show(growing(0, []))
+    const drawn = frame.locator('.iui-card')
+    await frame.getByRole('heading', { name: 'Exam plan' }).waitFor()
+    await frame.locator('#root').evaluate((root) => { root.setAttribute('data-first-document', '') })
+    await page.evaluate((cards) => { window.showCards(cards) }, [growing(1, ['callout'])])
+    await frame.getByText('Before the exam.').waitFor()
+    await page.evaluate((cards) => { window.showCards(cards) }, [growing(2, ['callout', 'stepper'])])
+    await frame.getByText('Read block 90').waitFor()
+    await drawn.evaluate((element) => { for (const part of element.children) part.setAttribute('data-before', '') })
+    await page.evaluate((cards) => { window.showCards(cards) }, [growing(2, ['callout', 'numbered-list'])])
+    await expect.poll(() => drawn.evaluate(element => [...element.children].map(part => part.hasAttribute('data-before')))).toEqual([true, true, false])
+    expect(await frame.locator('#root').evaluate(root => root.hasAttribute('data-first-document'))).toBe(true)
+    await expect.poll(async () => await frameHeight() === await frame.locator('#root').evaluate(element => Math.max(Math.ceil(element.getBoundingClientRect().height), element.scrollHeight))).toBe(true)
+  })
+
+  it('draws the card again at its height when Chat moves the frame and the frame reloads', async () => {
+    const frame = await show(reloadTall, undefined, { init: recordMotion })
+    const height = await settledHeight(frame)
+    const recorded = await page.evaluate(() => {
+      const iframe = document.querySelector('iframe')!
+      Object.assign(window, { reloads: 0 })
+      iframe.addEventListener('load', () => { Object.assign(window, { reloads: (window as unknown as { reloads: number }).reloads + 1 }) })
+      const recordedBefore = window.motion.frameHeights.length
+      document.body.append(Object.assign(document.createElement('div'), { id: 'moved' }))
+      document.getElementById('moved')!.append(iframe)
+      return recordedBefore
+    })
+    await page.waitForFunction(() => (window as unknown as { reloads: number }).reloads === 1)
+    await frame.getByText('Read block 58').waitFor()
+    expect(await settledHeight(frame)).toBe(height)
+    expect(Math.min(...await page.evaluate(from => window.motion.frameHeights.slice(from), recorded), await frameHeight())).toBe(height)
+  })
+
+  it('keeps the frame height when the renderer reports a height of zero', async () => {
+    const frame = await show(reloadTall)
+    const height = await settledHeight(frame)
+    await frame.locator('#root').evaluate(() => {
+      parent.postMessage({ kind: 'dsh-iui:height', height: 0 }, '*')
+      parent.postMessage({ kind: 'dsh-iui:state', state: { selections: { 0: 'after-zero' }, values: {}, checks: {} } }, '*')
+    })
+    await page.waitForFunction(() => window.states.some(state => state.selections[0] === 'after-zero'))
+    await page.evaluate(() => new Promise(settle => { requestAnimationFrame(() => { requestAnimationFrame(settle) }) }))
+    expect(await frameHeight()).toBe(height)
   })
 
   it('shows the card without a fade or a height transition when the reader asks for reduced motion', async () => {

@@ -93,4 +93,16 @@ describe('argument stream reader', () => {
     const state = scan(EMPTY_SCAN, '{"blocks": [{"type": "summary", "text": }, {"type": "summary", "text": "ok"}]}')
     expect(state.blocks).toEqual([{ type: 'summary', text: 'ok' }])
   })
+
+  it('stops reading once the text holds more blocks or deeper nesting than a card may have', () => {
+    const summary = '{"type": "summary", "text": "x"}'
+    const ten = scan(EMPTY_SCAN, `{"blocks": [${Array.from({ length: 10 }, () => summary).join(', ')}`)
+    expect({ blocks: ten.blocks.length, overLimit: ten.overLimit }).toEqual({ blocks: 10, overLimit: false })
+    const eleven = scan(ten, `, ${summary}`)
+    expect(eleven.overLimit).toBe(true)
+    expect(scan(eleven, `, ${summary}]}`)).toBe(eleven)
+    const nested = (levels: number) => `{"blocks": [{"type": "summary", "text": "x", "extra": ${'['.repeat(levels)}`
+    expect(scan(EMPTY_SCAN, nested(29)).overLimit).toBe(false)
+    expect(scan(EMPTY_SCAN, nested(30)).overLimit).toBe(true)
+  })
 })

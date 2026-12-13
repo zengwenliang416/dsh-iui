@@ -483,6 +483,12 @@ export const COMPONENTS = {
 /** Every block type, in catalog order. */
 export const BLOCK_TYPES = Object.keys(COMPONENTS) as readonly BlockType[]
 
+/**
+ * Whole-card bounds that the tool's validation enforces and the streaming preview applies to what is written so far.
+ * `chars` counts the card as JSON; `depth` counts nested objects and arrays, the card itself being 1.
+ */
+export const CARD_LIMITS = { blocks: 10, chars: 32_768, depth: 32 } as const
+
 /** A component id valid for block type `T`. */
 export type ComponentId<T extends BlockType = BlockType> = T extends BlockType ? keyof typeof COMPONENTS[T] & string : never
 

@@ -12,7 +12,7 @@ import type {
   ConversationLocation, ConversationMatch, ConversationMatchResult, ConversationNodeContext,
   ConversationNodeDefinitionInput,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { BLOCK_TYPES, type Block, type Placement, type ResolvedCard } from '../catalog/spec.ts'
+import { BLOCK_TYPES, CARD_LIMITS, type Block, type Placement, type ResolvedCard } from '../catalog/spec.ts'
 import { ruleComponent } from '../decide/rules.ts'
 import { cardFromMeta } from './card-meta.ts'
 import { EMPTY_SCAN, scan, type Draft, type ScanState } from './card-stream.ts'
@@ -134,6 +134,7 @@ function previewComponent(block: unknown): string | undefined {
 }
 
 function previewCard(draft: Draft): ResolvedCard | undefined {
+  if (draft.overLimit) return undefined
   const title = draft.title?.replace(HIGH_SURROGATE, '') ?? ''
   const blocks: Block[] = []
   const placements: Placement[] = []
@@ -144,12 +145,13 @@ function previewCard(draft: Draft): ResolvedCard | undefined {
     placements.push({ component, source: 'rules' })
   }
   if (title === '' && blocks.length === 0) return undefined
-  return { spec: title === '' ? { blocks } : { title, blocks }, placements }
+  const spec = title === '' ? { blocks } : { title, blocks }
+  return JSON.stringify(spec).length > CARD_LIMITS.chars ? undefined : { spec, placements }
 }
 
 function writing(previous: ScanState | undefined, card: ResolvedCard | undefined, text: string, place: Place): CardState {
   const next = scan(previous ?? EMPTY_SCAN, text)
-  const isUnchanged = previous !== undefined && next.title === previous.title && next.blocks === previous.blocks
+  const isUnchanged = previous !== undefined && next.title === previous.title && next.blocks === previous.blocks && next.overLimit === previous.overLimit
   return { phase: 'writing', scan: next, card: isUnchanged ? card : previewCard(next), place }
 }
 

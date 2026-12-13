@@ -2,8 +2,11 @@
  * Incremental reader of `render_ui` argument text as the model writes it: the
  * title as far as it is written, and every element of the top-level `blocks`
  * array whose closing brace has arrived. Reading is a pure step over immutable
- * state, so DSH can rebuild it by replaying the same fragments.
+ * state, so DSH can rebuild it by replaying the same fragments. It stops at the
+ * first sign that the card breaks {@link CARD_LIMITS}, which the tool rejects.
  */
+
+import { CARD_LIMITS } from '../catalog/spec.ts'
 
 /** What the argument text shows so far. */
 export interface Draft {
@@ -11,6 +14,8 @@ export interface Draft {
   readonly title: string | undefined
   /** Every complete object element of `blocks`, in order. */
   readonly blocks: readonly unknown[]
+  /** The text already holds more blocks or deeper nesting than the card limits allow; reading has stopped. */
+  readonly overLimit: boolean
 }
 
 type Member = 'expect-name' | 'title' | 'blocks' | 'other'
@@ -32,7 +37,7 @@ export interface ScanState extends Draft {
 
 /** State before any argument text. */
 export const EMPTY_SCAN: ScanState = {
-  title: undefined, blocks: [], depth: 0, member: 'other', string: undefined, escape: '', name: '', block: '',
+  title: undefined, blocks: [], overLimit: false, depth: 0, member: 'other', string: undefined, escape: '', name: '', block: '',
 }
 
 const SHORT_ESCAPES: Readonly<Record<string, string>> = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' }
@@ -60,6 +65,7 @@ function parseBlock(text: string): unknown {
  * @returns State after the fragment; its `blocks` list keeps its identity when the fragment closes no block.
  */
 export function scan(previous: ScanState, fragment: string): ScanState {
+  if (previous.overLimit) return previous
   let { title, blocks, depth, member, string, escape, name, block } = previous
   let blockFrom = block === '' ? -1 : 0
   for (let index = 0; index < fragment.length; index++) {
@@ -93,9 +99,11 @@ export function scan(previous: ScanState, fragment: string): ScanState {
       if (depth === 1 && member === 'blocks' && char === '{') member = 'other'
       if (depth === 2 && member === 'blocks' && char === '{') blockFrom = index
       depth += 1
+      if (depth > CARD_LIMITS.depth) return { ...previous, overLimit: true }
     } else if (char === '}' || char === ']') {
       depth -= 1
       if (depth === 2 && blockFrom !== -1) {
+        if (blocks.length === CARD_LIMITS.blocks) return { ...previous, overLimit: true }
         const parsed = parseBlock(block + fragment.slice(blockFrom, index + 1))
         if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) blocks = [...blocks, parsed]
         block = ''
@@ -108,5 +116,5 @@ export function scan(previous: ScanState, fragment: string): ScanState {
     }
   }
   if (blockFrom !== -1) block += fragment.slice(blockFrom)
-  return { title, blocks, depth, member, string, escape, name, block }
+  return { title, blocks, overLimit: false, depth, member, string, escape, name, block }
 }

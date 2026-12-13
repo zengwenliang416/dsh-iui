@@ -5,6 +5,7 @@ import type { ConversationNodeDefinitionInput, ConversationViewNode } from '@dee
 import { ConversationNodeAssembler } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/assembler.ts'
 import { ConversationEventRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/event-registry.ts'
 import type { ResolvedCard } from '../src/catalog/spec.ts'
+import { validateSpec } from '../src/catalog/validate.ts'
 import { cardNodeDefinition } from '../src/client/card-node.ts'
 
 type CardNode = ChatNode<'dsh-iui-card'>
@@ -215,6 +216,29 @@ describe('card node over DSH Conversation events', () => {
     expect(shown(live.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: 7, groupTree: 'turn' })
   })
 
+  it('previews a card only while what is written stays within the card limits the tool enforces', () => {
+    const summary = (text: string, extra?: unknown) => ({ type: 'summary', text, ...extra === undefined ? {} : { extra } })
+    const card = (blocks: readonly object[]) => JSON.stringify({ title: 'Limits', blocks })
+    const nested = (levels: number) => JSON.parse(`${'['.repeat(levels)}${']'.repeat(levels)}`) as unknown
+    const sized = (chars: number) => card([summary('x'.repeat(chars - card([summary('')]).length))])
+    const texts = {
+      'ten blocks': card(Array.from({ length: 10 }, () => summary('x'))),
+      'eleven blocks': card(Array.from({ length: 11 }, () => summary('x'))),
+      '32 levels': card([summary('x', nested(29))]),
+      '33 levels': card([summary('x', nested(30))]),
+      '32768 characters': sized(32_768),
+      '32769 characters': sized(32_769),
+    }
+    const outcome = Object.entries(texts).map(([label, text]) => {
+      const chat = session()
+      chat.append(...opening, ...deltas(text, 'render_ui', 997))
+      const writing = chat.card()?.visibility === 'visible'
+      chat.append(call('render_ui', text))
+      return { label, valid: validateSpec(JSON.parse(text) as never).length === 0, writing, running: chat.card()?.visibility === 'visible' }
+    })
+    expect(outcome).toEqual(Object.keys(texts).map((label, index) => ({ label, valid: index % 2 === 0, writing: index % 2 === 0, running: index % 2 === 0 })))
+  })
+
   it('draws nothing for another tool, live or replayed', () => {
     const live = session()
     live.append(...opening, ...deltas('{"path": "/tmp/title.txt", "blocks": [{"type": "summary", "text": "x"}]}', 'read_file'), call('read_file'), result({ spec: { blocks: [] }, placements: [] }))
@@ -271,14 +295,18 @@ describe('card node over DSH Conversation events', () => {
     expect(chat.card()?.visibility).toBe('hidden')
   })
 
-  it('draws a block with deeply nested fields through the whole call without failing', () => {
+  it('hides a card nested thousands of levels deep through the whole call without failing', () => {
     const nested = `${'['.repeat(9000)}${']'.repeat(9000)}`
     const text = `{"title": "Deep", "blocks": [{"type": "summary", "text": "Nested.", "extra": ${nested}}]}`
     const chat = session()
-    chat.append(...opening, ...deltas(text, 'render_ui', 500), call('render_ui', text))
+    const [first, ...rest] = deltas(text, 'render_ui', 40)
+    chat.append(...opening, first as Entry)
+    expect(shown(chat.card())?.title).toBe('Deep')
+    chat.append(...rest, call('render_ui', text))
+    expect(chat.card()?.visibility).toBe('hidden')
     chat.settle(message)
-    chat.append(result({ spec: JSON.parse(text) as unknown, placements: [{ component: 'card', source: 'jev', confidence: 0.9 }] }))
-    expect(shown(chat.card())).toEqual({ title: 'Deep', components: ['card'], anchorSeq: 4, groupTree: 'turn' })
+    chat.append(result(undefined, true))
+    expect(chat.card()?.visibility).toBe('hidden')
   })
 
   it('previews only blocks the rules can place and never throws on what the model writes', () => {

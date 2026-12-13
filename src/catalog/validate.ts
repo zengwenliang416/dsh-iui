@@ -8,14 +8,14 @@ import { validateArgs, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { assertBindingName } from './expr.ts'
 import { checkFormula, evaluateFormula } from './formula.ts'
 import { BLOCK_FIELDS } from './schema.ts'
-import { BLOCK_TYPES, type Block, type BlockType, type CalculatorBlock, type ChartBlock, type UiSpec } from './spec.ts'
+import { BLOCK_TYPES, CARD_LIMITS, type Block, type BlockType, type CalculatorBlock, type ChartBlock, type UiSpec } from './spec.ts'
 
 /** Protocol bounds that keep one card readable and its projection small. */
 const LIMITS = {
-  blocks: 10, attributes: 8, items: 12, options: 8, inputs: 6, outputs: 6, steps: 12, metrics: 8,
+  attributes: 8, items: 12, options: 8, inputs: 6, outputs: 6, steps: 12, metrics: 8,
   checklist: 12, faq: 10, sections: 6, series: 4, rows: 60, codeChars: 8_000, tags: 20,
   markdownChars: 6_000, events: 20, treeNodes: 60, treeDepth: 4, gallery: 12, terms: 20, shortcuts: 20,
-  sources: 12, status: 20, timerMinutes: 180, people: 12, calendar: 40, decimals: 10, cardChars: 32_768,
+  sources: 12, status: 20, timerMinutes: 180, people: 12, calendar: 40, decimals: 10,
 } as const
 
 /** Tree node fields, checked recursively because a JSON schema here cannot refer to itself. */
@@ -251,6 +251,17 @@ function checkBlock(errors: string[], path: string, block: Block): void {
   }
 }
 
+function nestsDeeperThan(value: unknown, limit: number): boolean {
+  const pending: [unknown, number][] = [[value, 1]]
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const [item, depth] = next
+    if (typeof item !== 'object' || item === null) continue
+    if (depth > limit) return true
+    for (const child of Object.values(item)) pending.push([child, depth + 1])
+  }
+  return false
+}
+
 function isBlockType(value: unknown): value is BlockType {
   return typeof value === 'string' && (BLOCK_TYPES as readonly string[]).includes(value)
 }
@@ -261,10 +272,11 @@ function isBlockType(value: unknown): value is BlockType {
  * @returns One actionable message per problem; empty when the spec renders.
  */
 export function validateSpec(spec: { readonly title?: string; readonly blocks: readonly unknown[] }): string[] {
+  if (nestsDeeperThan(spec, CARD_LIMITS.depth)) return [`the card nests objects and arrays more than ${String(CARD_LIMITS.depth)} levels deep; flatten it`]
   const errors: string[] = []
   const chars = JSON.stringify(spec).length
-  if (chars > LIMITS.cardChars) errors.push(`the card is ${String(chars)} characters as JSON; at most ${String(LIMITS.cardChars)} are allowed, so shorten its text or drop blocks`)
-  range(errors, 'blocks', spec.blocks.length, 1, LIMITS.blocks)
+  if (chars > CARD_LIMITS.chars) errors.push(`the card is ${String(chars)} characters as JSON; at most ${String(CARD_LIMITS.chars)} are allowed, so shorten its text or drop blocks`)
+  range(errors, 'blocks', spec.blocks.length, 1, CARD_LIMITS.blocks)
   spec.blocks.forEach((block, index) => {
     const path = `blocks[${String(index)}]`
     const type = typeof block === 'object' && block !== null ? (block as { type?: unknown }).type : undefined

@@ -173,14 +173,14 @@ describe('card node over DSH Conversation events', () => {
     expect(shown(chat.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: liveSeq(1) + 1e-9, groupTree: 'turn' })
   })
 
-  it('shows only the validated card once the result arrives, even when the preview read other arguments', () => {
+  it('previews the blocks member the tool reads and ends on the validated card object', () => {
     const read = (chapter: string) => ({ type: 'summary', text: `Read chapter ${chapter}.` })
-    const text = `{"title": "Reading", "blocks": [${JSON.stringify(read('one'))}], "\\u0062locks": [${JSON.stringify(read('two'))}]}`
+    const text = `{"title": "Reading", "blocks": [${JSON.stringify(read('one'))}], "\\u0062locks": [${JSON.stringify(read('two'))}], "note": "x"}`
     const validated = { spec: JSON.parse(text) as ResolvedCard['spec'], placements: [{ component: 'callout', source: 'rules' }] } satisfies ResolvedCard
     expect(validated.spec.blocks).toEqual([read('two')])
     const chat = session()
     chat.append(...opening, ...deltas(text, 'render_ui', 5), call('render_ui', text))
-    expect(chat.card()!.data.card.spec.blocks).toEqual([read('one')])
+    expect(chat.card()!.data.card.spec).toEqual({ title: 'Reading', blocks: [read('two')] })
     chat.append(result(validated))
     expect(chat.card()!.data.card).toBe(validated)
   })

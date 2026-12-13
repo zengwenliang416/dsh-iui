@@ -61,6 +61,16 @@ describe('argument stream reader', () => {
     }
   })
 
+  it('measures the text written so far as the tool measures the parsed card, split at every position', () => {
+    const odd = '{ "\\u0074itle" : "\\ud83d\\ude00 \\ud83d \\ude00 \\u0001\\b\\f\\n\\r\\t\\/ \\u2028", "note": [1.50, -0.0, 1e2, 2E-3, true, false, null, {}],\n'
+      + ' "other": [{"type": "text", "markdown": "\\u0078 \ud83d"}], "\\u0062locks": [{"type": "summary", "text": "escaped"}] }'
+    for (const source of [text, escapedText(text), odd]) {
+      const length = JSON.stringify(JSON.parse(source)).length
+      for (let at = 0; at <= source.length; at++) expect(scan(scan(EMPTY_SCAN, source.slice(0, at)), source.slice(at)).chars).toBe(length)
+    }
+    expect(scan(EMPTY_SCAN, odd)).toMatchObject({ title: '😀 \ud83d \ude00 \u0001\b\f\n\r\t/ \u2028', blocks: [{ type: 'summary', text: 'escaped' }] })
+  })
+
   it('reads escaped text the same way in model-sized pieces', () => {
     const escaped = escapedText(text)
     expect(JSON.parse(escaped)).toEqual(final)

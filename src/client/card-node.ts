@@ -12,7 +12,7 @@ import type {
   ConversationLocation, ConversationMatch, ConversationMatchResult, ConversationNodeContext,
   ConversationNodeDefinitionInput,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { BLOCK_TYPES, CARD_LIMITS, type Block, type Placement, type ResolvedCard } from '../catalog/spec.ts'
+import { BLOCK_TYPES, type Block, type Placement, type ResolvedCard } from '../catalog/spec.ts'
 import { ruleComponent } from '../decide/rules.ts'
 import { cardFromMeta } from './card-meta.ts'
 import { EMPTY_SCAN, scan, type Draft, type ScanState } from './card-stream.ts'
@@ -145,8 +145,7 @@ function previewCard(draft: Draft): ResolvedCard | undefined {
     placements.push({ component, source: 'rules' })
   }
   if (title === '' && blocks.length === 0) return undefined
-  const spec = title === '' ? { blocks } : { title, blocks }
-  return JSON.stringify(spec).length > CARD_LIMITS.chars ? undefined : { spec, placements }
+  return { spec: title === '' ? { blocks } : { title, blocks }, placements }
 }
 
 function writing(previous: ScanState | undefined, card: ResolvedCard | undefined, text: string, place: Place): CardState {

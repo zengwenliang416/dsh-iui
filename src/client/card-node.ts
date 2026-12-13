@@ -222,7 +222,8 @@ function buildViewNode(context: ConversationNodeContext<CardState>): CardNode | 
 
 function match(event: EventLike): ConversationMatchResult | null {
   const parsed = parseEvent(event)
-  return parsed === undefined ? null : { id: parsed.callId, role: parsed.kind === 'result' ? 'update' : 'start' }
+  // A tool/result does not name its tool, and DSH's assembler throws when a Context gets an update before its start.
+  return parsed === undefined ? null : { id: parsed.callId, role: 'start' }
 }
 
 /** The card node Definition; its Chat node stands in the Turn, outside the process disclosure. */

@@ -74,8 +74,8 @@ function durable(seq: number, type: string, data: object, surfaceOp?: unknown): 
   return { type: 'durable', event: { type, seq, time: seq, data, ...surfaceOp === undefined ? {} : { surfaceOp } } } as unknown as Entry
 }
 
-function chunk(seq: number, data: object): Entry {
-  return { type: 'transient', event: { type: 'assistant/live-chunk', seq, time: seq, data: { attemptId: ATTEMPT, turn: 1, step: 1, chunk: data } } } as unknown as Entry
+function chunk(seq: number, data: object, step = 1, attemptId = ATTEMPT): Entry {
+  return { type: 'transient', event: { type: 'assistant/live-chunk', seq, time: seq, data: { attemptId, turn: 1, step, chunk: data } } } as unknown as Entry
 }
 
 // DSH numbers the k-th live chunk after durable seq 2 as 3 - 1 / (k + 1) (dsh-api-session-controller, client/sessions/assistant-stream.ts).
@@ -170,6 +170,37 @@ describe('card node over DSH Conversation events', () => {
     expect(shown(chat.card())?.components).toEqual(['callout', 'stepper', 'inline'])
     chat.append(result(jevCard))
     expect(shown(chat.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: liveSeq(1) + 1e-9, groupTree: 'turn' })
+  })
+
+  it('draws the card of a render_ui call whose id another tool used before, live and on replay', () => {
+    const other = (seq: number, type: string, data: object) => durable(seq, type, { turn: 1, step: 1, ...data }, 'append')
+    const before = [
+      ...opening,
+      other(3, 'tool/call', { callId: CALL, name: 'read_file', arguments: '{"path": "a.txt"}' }),
+      other(4, 'tool/result', { meta: { lines: 1 }, message: { role: 'tool', source: { callId: CALL }, content: [{ type: 'text', text: 'a' }] } }),
+      durable(5, 'step/end', { turn: 1, step: 1 }),
+      durable(6, 'step/start', { turn: 1, step: 2 }),
+    ]
+    const ours = (seq: number, type: string, data: object) => durable(seq, type, { turn: 1, step: 2, ...data }, 'append')
+    const after = [
+      ours(7, 'tool/call', { callId: CALL, name: 'render_ui', arguments: argumentsText }),
+      ours(8, 'tool/result', { meta: jevCard, message: { role: 'tool', source: { callId: CALL }, content: [{ type: 'text', text: 'Card shown.' }] } }),
+      durable(9, 'step/end', { turn: 1, step: 2 }),
+    ]
+    const replayed = session()
+    replayed.assembler.replaceWindow([...before, ...after], false)
+    replayed.assembler.flush()
+    expect(shown(replayed.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: 7, groupTree: 'turn' })
+
+    const live = session()
+    live.append(...before)
+    const firstSeq = 7 - 1 / 2
+    live.append(chunk(firstSeq, { type: 'tool-call-delta', index: 0, id: CALL, name: 'render_ui', argumentsDelta: argumentsText }, 2, 'attempt-2'))
+    expect(shown(live.card())).toEqual({ title: spec.title, components: ['callout', 'stepper', 'inline'], anchorSeq: firstSeq + 1e-9, groupTree: 'turn' })
+    live.append(...after)
+    live.assembler.settleAssistant('attempt-2' as never)
+    live.assembler.flush()
+    expect(shown(live.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: 7, groupTree: 'turn' })
   })
 
   it('draws nothing for another tool, live or replayed', () => {

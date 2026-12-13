@@ -221,22 +221,39 @@ describe('card node over DSH Conversation events', () => {
     const card = (blocks: readonly object[]) => JSON.stringify({ title: 'Limits', blocks })
     const nested = (levels: number) => JSON.parse(`${'['.repeat(levels)}${']'.repeat(levels)}`) as unknown
     const sized = (chars: number) => card([summary('x'.repeat(chars - card([summary('')]).length))])
+    const noted = (note: string) => JSON.stringify({ title: 'Limits', blocks: [summary('x')], note })
+    const unread = (chars: number) => noted('x'.repeat(chars - noted('').length))
     const texts = {
-      'ten blocks': card(Array.from({ length: 10 }, () => summary('x'))),
-      'eleven blocks': card(Array.from({ length: 11 }, () => summary('x'))),
-      '32 levels': card([summary('x', nested(29))]),
-      '33 levels': card([summary('x', nested(30))]),
-      '32768 characters': sized(32_768),
-      '32769 characters': sized(32_769),
-    }
-    const outcome = Object.entries(texts).map(([label, text]) => {
+      'ten blocks': [true, card(Array.from({ length: 10 }, () => summary('x')))],
+      'eleven blocks': [false, card(Array.from({ length: 11 }, () => summary('x')))],
+      'ten blocks and an eleventh entry that is not an object': [false, card([...Array.from({ length: 10 }, () => summary('x')), 'x' as never])],
+      'eleven blocks under an escaped member name': [false, card(Array.from({ length: 11 }, () => summary('x'))).replace('"blocks"', '"\\u0062locks"')],
+      '32 levels': [true, card([summary('x', nested(29))])],
+      '33 levels': [false, card([summary('x', nested(30))])],
+      '32768 characters': [true, sized(32_768)],
+      '32769 characters': [false, sized(32_769)],
+      '32768 characters written as \\u escapes': [true, sized(32_768).replace(/x/gu, '\\u0078')],
+      '32769 characters in a member the card does not draw': [false, unread(32_769)],
+    } as const
+    const outcome = Object.entries(texts).map(([label, [, text]]) => {
       const chat = session()
       chat.append(...opening, ...deltas(text, 'render_ui', 997))
       const writing = chat.card()?.visibility === 'visible'
       chat.append(call('render_ui', text))
       return { label, valid: validateSpec(JSON.parse(text) as never).length === 0, writing, running: chat.card()?.visibility === 'visible' }
     })
-    expect(outcome).toEqual(Object.keys(texts).map((label, index) => ({ label, valid: index % 2 === 0, writing: index % 2 === 0, running: index % 2 === 0 })))
+    expect(outcome).toEqual(Object.entries(texts).map(([label, [valid]]) => ({ label, valid, writing: valid, running: valid })))
+  })
+
+  it('stops showing a card once the text written so far, its open block included, passes the card limits', () => {
+    const head = '{"title":"Long","blocks":[{"type":"summary","text":"Kept."},{"type":"text","markdown":"'
+    const chat = session()
+    chat.append(...opening, ...deltas(`${head}${'a'.repeat(32_768 - head.length)}`, 'render_ui', 997))
+    expect(shown(chat.card())?.components).toEqual(['callout'])
+    chat.append(chunk(liveSeq(1000), { type: 'tool-call-delta', index: 1, id: CALL, argumentsDelta: 'a' }))
+    expect(chat.card()?.visibility).toBe('hidden')
+    chat.append(chunk(liveSeq(1001), { type: 'tool-call-delta', index: 1, id: CALL, argumentsDelta: `${'a'.repeat(200_000)}"}]}` }))
+    expect(chat.card()?.visibility).toBe('hidden')
   })
 
   it('draws nothing for another tool, live or replayed', () => {

@@ -98,9 +98,9 @@ describe('argument stream reader', () => {
     const summary = '{"type": "summary", "text": "x"}'
     const ten = scan(EMPTY_SCAN, `{"blocks": [${Array.from({ length: 10 }, () => summary).join(', ')}`)
     expect({ blocks: ten.blocks.length, overLimit: ten.overLimit }).toEqual({ blocks: 10, overLimit: false })
-    const eleven = scan(ten, `, ${summary}`)
+    const eleven = scan(ten, ', {"type": "sum')
     expect(eleven.overLimit).toBe(true)
-    expect(scan(eleven, `, ${summary}]}`)).toBe(eleven)
+    expect(scan(eleven, `mary"}, ${summary}]}`)).toBe(eleven)
     const nested = (levels: number) => `{"blocks": [{"type": "summary", "text": "x", "extra": ${'['.repeat(levels)}`
     expect(scan(EMPTY_SCAN, nested(29)).overLimit).toBe(false)
     expect(scan(EMPTY_SCAN, nested(30)).overLimit).toBe(true)

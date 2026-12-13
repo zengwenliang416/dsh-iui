@@ -210,7 +210,8 @@ function buildViewNode(context: ConversationNodeContext<CardState>): CardNode | 
   const { state } = context
   const shown = state === undefined ? undefined : shownCard(state)
   if (state === undefined || shown === undefined) return hidden(current)
-  const card = current != null && isUnchangedInCall(current.data.card, shown.card) ? current.data.card : shown.card
+  const isPreview = state.phase !== 'settled'
+  const card = isPreview && current != null && isUnchangedInCall(current.data.card, shown.card) ? current.data.card : shown.card
   const { anchorSeq, location } = shown.place
   if (current != null && current.visibility === 'visible' && current.data.card === card
     && current.anchorSeq === anchorSeq && current.location === location) return current

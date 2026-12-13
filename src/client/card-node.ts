@@ -10,7 +10,7 @@
 import type { ChatNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {
   ConversationLocation, ConversationMatch, ConversationMatchResult, ConversationNodeContext,
-  ConversationNodeDefinitionInput, ConversationStartMatch,
+  ConversationNodeDefinitionInput,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { BLOCK_TYPES, type Block, type Placement, type ResolvedCard } from '../catalog/spec.ts'
 import { ruleComponent } from '../decide/rules.ts'
@@ -39,22 +39,29 @@ type CardNode = ChatNode<typeof CARD_NODE_KIND>
 type CardEvent =
   | { readonly kind: 'delta'; readonly callId: string; readonly name: string | undefined; readonly text: string }
   | { readonly kind: 'written'; readonly callId: string; readonly name: string; readonly text: string }
-  | { readonly kind: 'call'; readonly callId: string; readonly seq: number; readonly text: string }
+  | { readonly kind: 'call'; readonly callId: string; readonly text: string }
   | { readonly kind: 'result'; readonly callId: string; readonly card: ResolvedCard | undefined }
+
+/** Where the card node stands in Chat. */
+interface Place {
+  readonly anchorSeq: number
+  readonly location: ConversationLocation
+}
 
 type CardState =
   | { readonly phase: 'unidentified' }
-  | { readonly phase: 'writing'; readonly scan: ScanState; readonly card: ResolvedCard | undefined }
-  | { readonly phase: 'running'; readonly card: ResolvedCard | undefined; readonly callSeq: number }
-  | { readonly phase: 'settled'; readonly card: ResolvedCard; readonly callSeq: number }
+  | { readonly phase: 'writing'; readonly scan: ScanState; readonly card: ResolvedCard | undefined; readonly place: Place }
+  | { readonly phase: 'running'; readonly card: ResolvedCard | undefined; readonly place: Place }
+  | { readonly phase: 'settled'; readonly card: ResolvedCard; readonly place: Place }
   | { readonly phase: 'failed' }
 
 const UNIDENTIFIED: CardState = { phase: 'unidentified' }
 const FAILED: CardState = { phase: 'failed' }
 
 /**
- * Seq offset that puts the streaming card right after DSH's Tool row, which is placed at the
- * same first delta; the order of the reply, the card, and the final answer then holds live and on replay.
+ * Seq offset that puts a streaming card right after DSH's Tool row, which stands at the call's first live chunk
+ * until the Step ends and the live chunks retire. DSH's Assistant row keeps its live place just as long, so every row
+ * of the message keeps its order while the calls run one after another.
  */
 const AFTER_TOOL_ROW = 1e-9
 
@@ -98,7 +105,7 @@ function parseEvent(event: EventLike): CardEvent | undefined {
     case 'tool/call': {
       const callId = callIdOf(data.callId)
       if (callId === undefined || data.name !== TOOL_NAME || typeof data.arguments !== 'string') return undefined
-      return { kind: 'call', callId, seq: event.seq, text: data.arguments }
+      return { kind: 'call', callId, text: data.arguments }
     }
     case 'tool/result': {
       // Like DSH's own Tool row, only the appended result counts; a replacing copy is compaction's text for the model.
@@ -140,49 +147,51 @@ function previewCard(draft: Draft): ResolvedCard | undefined {
   return { spec: title === '' ? { blocks } : { title, blocks }, placements }
 }
 
-function writing(previous: ScanState | undefined, card: ResolvedCard | undefined, text: string): CardState {
+function writing(previous: ScanState | undefined, card: ResolvedCard | undefined, text: string, place: Place): CardState {
   const next = scan(previous ?? EMPTY_SCAN, text)
   const isUnchanged = previous !== undefined && next.title === previous.title && next.blocks === previous.blocks
-  return { phase: 'writing', scan: next, card: isUnchanged ? card : previewCard(next) }
+  return { phase: 'writing', scan: next, card: isUnchanged ? card : previewCard(next), place }
 }
 
-function advance(state: CardState, event: CardEvent | undefined): CardState {
+function startWriting(match: ConversationMatch, text: string): CardState {
+  return writing(undefined, undefined, text, { anchorSeq: match.event.seq + AFTER_TOOL_ROW, location: match.location })
+}
+
+function advance(state: CardState, match: ConversationMatch): CardState {
+  const event = parseEvent(match.event as EventLike)
   if (event === undefined) return state
   switch (event.kind) {
     case 'delta':
-      return state.phase === 'writing' ? writing(state.scan, state.card, event.text) : state
+      if (state.phase === 'writing') return writing(state.scan, state.card, event.text, state.place)
+      return state.phase === 'unidentified' && event.name === TOOL_NAME ? startWriting(match, event.text) : state
     case 'written':
-      return state.phase === 'unidentified' && event.name === TOOL_NAME ? writing(undefined, undefined, event.text) : state
-    case 'call':
+      return state.phase === 'unidentified' && event.name === TOOL_NAME ? startWriting(match, event.text) : state
+    case 'call': {
       if (state.phase !== 'unidentified' && state.phase !== 'writing') return state
-      return { phase: 'running', card: previewCard(scan(EMPTY_SCAN, event.text)), callSeq: event.seq }
+      const place = state.phase === 'writing' ? state.place : { anchorSeq: match.event.seq, location: match.location }
+      return { phase: 'running', card: previewCard(scan(EMPTY_SCAN, event.text)), place }
+    }
     case 'result':
       if (state.phase !== 'running') return state
-      return event.card === undefined ? FAILED : { phase: 'settled', card: event.card, callSeq: state.callSeq }
+      return event.card === undefined ? FAILED : { phase: 'settled', card: event.card, place: state.place }
   }
-}
-
-function begin(match: ConversationStartMatch): CardState {
-  const event = parseEvent(match.event as EventLike)
-  if (event?.kind === 'delta') return event.name === TOOL_NAME ? writing(undefined, undefined, event.text) : UNIDENTIFIED
-  return advance(UNIDENTIFIED, event)
 }
 
 function isTurnClosed(location: ConversationLocation): boolean {
   return (location.kind === 'step' || location.kind === 'turn') && location.turn.status === 'closed'
 }
 
-function shownCard(state: CardState, start: ConversationStartMatch): { readonly card: ResolvedCard; readonly anchorSeq: number } | undefined {
+function shownCard(state: CardState): { readonly card: ResolvedCard; readonly place: Place } | undefined {
   switch (state.phase) {
     case 'unidentified':
     case 'failed':
       return undefined
     case 'writing':
-      return state.card === undefined || isTurnClosed(start.location) ? undefined : { card: state.card, anchorSeq: start.event.seq + AFTER_TOOL_ROW }
+      return state.card === undefined || isTurnClosed(state.place.location) ? undefined : { card: state.card, place: state.place }
     case 'running':
-      return state.card === undefined ? undefined : { card: state.card, anchorSeq: state.callSeq }
+      return state.card === undefined ? undefined : { card: state.card, place: state.place }
     case 'settled':
-      return { card: state.card, anchorSeq: state.callSeq }
+      return state
   }
 }
 
@@ -198,23 +207,22 @@ function hidden(current: CardNode | null | undefined): CardNode | null {
 
 function buildViewNode(context: ConversationNodeContext<CardState>): CardNode | null {
   const current = context.current.get('chat') as CardNode | null | undefined
-  const { state, start } = context
-  const shown = state === undefined || start === undefined ? undefined : shownCard(state, start)
-  if (shown === undefined || start === undefined) return hidden(current)
+  const { state } = context
+  const shown = state === undefined ? undefined : shownCard(state)
+  if (state === undefined || shown === undefined) return hidden(current)
   const card = current != null && isUnchangedInCall(current.data.card, shown.card) ? current.data.card : shown.card
-  const { location } = start
+  const { anchorSeq, location } = shown.place
   if (current != null && current.visibility === 'visible' && current.data.card === card
-    && current.anchorSeq === shown.anchorSeq && current.location === location) return current
+    && current.anchorSeq === anchorSeq && current.location === location) return current
   return {
-    key: context.key, kind: CARD_NODE_KIND, id: context.id, target: 'chat', anchorSeq: shown.anchorSeq, location,
+    key: context.key, kind: CARD_NODE_KIND, id: context.id, target: 'chat', anchorSeq, location,
     visibility: 'visible', groupTree: 'turn', data: current?.data.card === card ? current.data : { callId: context.id, card },
   }
 }
 
 function match(event: EventLike): ConversationMatchResult | null {
   const parsed = parseEvent(event)
-  if (parsed === undefined) return null
-  return { id: parsed.callId, role: parsed.kind === 'result' ? 'update' : 'start' }
+  return parsed === undefined ? null : { id: parsed.callId, role: parsed.kind === 'result' ? 'update' : 'start' }
 }
 
 /** The card node Definition; its Chat node stands in the Turn, outside the process disclosure. */
@@ -222,8 +230,8 @@ export const cardNodeDefinition: ConversationNodeDefinitionInput<CardState> = {
   kind: CARD_NODE_KIND,
   target: 'chat',
   match: { 'assistant/live-chunk': match, 'tool/call': match, 'tool/result': match },
-  start: (_context, startMatch) => begin(startMatch),
-  update: (context, next: ConversationMatch) => advance(context.state, parseEvent(next.event as EventLike)),
+  start: (_context, startMatch) => advance(UNIDENTIFIED, startMatch),
+  update: (context, next: ConversationMatch) => advance(context.state, next),
   publication: next => next.event.type === 'assistant/live-chunk' ? 'animation-frame' : 'immediate',
   buildViewNode,
 }

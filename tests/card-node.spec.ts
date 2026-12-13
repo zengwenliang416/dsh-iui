@@ -107,7 +107,7 @@ function shown(node: CardNode | undefined) {
 }
 
 describe('card node over DSH Conversation events', () => {
-  it('streams the title and each closed block, then settles in place without changing what is drawn', () => {
+  it('streams the title and each closed block, and keeps its place until the live chunks retire', () => {
     const chat = session()
     chat.append(...opening)
     const firstSeq = liveSeq(1)
@@ -138,7 +138,7 @@ describe('card node over DSH Conversation events', () => {
     chat.append(chunk(liveSeq(1000), { type: 'block-end', index: 1, block: { type: 'tool-call', id: CALL, name: 'render_ui', arguments: argumentsText } }))
     expect(chat.card()).toBe(previous)
     chat.append(call())
-    expect(shown(chat.card())?.anchorSeq).toBe(4)
+    expect(shown(chat.card())?.anchorSeq).toBe(firstSeq + 1e-9)
     expect(chat.card()!.data.card).toBe(streamed)
     chat.settle(message)
     expect(shown(chat.card())?.anchorSeq).toBe(4)
@@ -169,7 +169,7 @@ describe('card node over DSH Conversation events', () => {
     chat.append(...opening, ...deltas(argumentsText, 'render_ui'), call())
     expect(shown(chat.card())?.components).toEqual(['callout', 'stepper', 'inline'])
     chat.append(result(jevCard))
-    expect(shown(chat.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: 4, groupTree: 'turn' })
+    expect(shown(chat.card())).toEqual({ title: spec.title, components: ['card', 'numbered-list', 'banner'], anchorSeq: liveSeq(1) + 1e-9, groupTree: 'turn' })
   })
 
   it('draws nothing for another tool, live or replayed', () => {
@@ -244,6 +244,6 @@ describe('card node over DSH Conversation events', () => {
     chat.append(...opening, ...deltas(text, 'render_ui', 3))
     expect(chat.card()!.data.card.spec.blocks).toEqual([{ type: 'summary', text: 'Kept.' }])
     chat.append(call('render_ui', text.slice(0, 20)))
-    expect(shown(chat.card())).toEqual({ title: 'Mixed', components: [], anchorSeq: 4, groupTree: 'turn' })
+    expect(shown(chat.card())).toEqual({ title: 'Mixed', components: [], anchorSeq: liveSeq(1) + 1e-9, groupTree: 'turn' })
   })
 })

@@ -65,11 +65,14 @@ function App() {
     <CardScope copy={copy} theme={theme} mode={message.theme.mode}>
       <article className="iui-card">
         {card.spec.title !== undefined && <h2 className="iui-card-title">{card.spec.title}</h2>}
-        {card.spec.blocks.map((block, index) => (
-          <BlockBoundary key={index}>
-            <BlockView block={block} component={card.placements[index]?.component ?? ''} index={index} state={state} update={update} />
-          </BlockBoundary>
-        ))}
+        {card.spec.blocks.map((block, index) => {
+          const component = card.placements[index]?.component ?? ''
+          return (
+            <BlockBoundary key={`${String(index)}:${component}`}>
+              <BlockView block={block} component={component} index={index} state={state} update={update} />
+            </BlockBoundary>
+          )
+        })}
       </article>
     </CardScope>
   )

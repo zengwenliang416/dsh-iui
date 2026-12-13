@@ -89,6 +89,13 @@ describe('content validation', () => {
       `the card is ${String(208_930 + overhead)} characters as JSON; at most 32768 are allowed, so shorten its text or drop blocks`,
     ])
   })
+
+  it('rejects a card that nests objects and arrays more than 32 levels deep', () => {
+    const card = (levels: number) => ({ blocks: [{ type: 'summary', text: 'x', extra: JSON.parse(`${'['.repeat(levels)}${']'.repeat(levels)}`) as unknown }] })
+    expect(validateSpec(card(29))).toEqual([])
+    expect(validateSpec(card(30))).toEqual(['the card nests objects and arrays more than 32 levels deep; flatten it'])
+    expect(validateSpec(card(9000))).toEqual(['the card nests objects and arrays more than 32 levels deep; flatten it'])
+  })
 })
 
 describe('rule placements', () => {

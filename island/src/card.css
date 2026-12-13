@@ -16,10 +16,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .iui-card > * { animation: iui-enter 240ms var(--ease-entrance) backwards; }
-  .iui-card > :nth-child(2) { animation-delay: 40ms; }
-  .iui-card > :nth-child(3) { animation-delay: 80ms; }
-  .iui-card > :nth-child(4) { animation-delay: 120ms; }
-  .iui-card > :nth-child(n + 5) { animation-delay: 160ms; }
 }
 @keyframes iui-enter { from { opacity: 0; transform: translateY(4px); } }
 .iui-card strong { font-weight: var(--font-weight-semibold); }
@@ -32,6 +28,7 @@
   font: 600 15px/22px var(--font-family-heading);
   text-wrap: balance;
 }
+.iui-card-title:only-child { padding-bottom: 16px; }
 
 .iui-block {
   --container-padding-inline-start: var(--iui-pad);
